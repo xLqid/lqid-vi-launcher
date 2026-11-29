@@ -500,7 +500,8 @@ ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(url)) 
 const LQID_PATCHES = { 'trustno1-coder/VIctory-NVIDIA': 'lqid-victory.patch', 'Kemerd/VIctory-NVIDIA-RT': 'lqid-kemerd.patch' };
 function patchTmp(name) {
   const tmp = path.join(os.tmpdir(), name);
-  fs.writeFileSync(tmp, fs.readFileSync(path.join(__dirname, 'patches', name)));
+  // Immer mit LF-Zeilenenden (Victorys Dateien haben LF; ein Patch mit CRLF passt sonst nie).
+  fs.writeFileSync(tmp, fs.readFileSync(path.join(__dirname, 'patches', name), 'utf8').replace(/\r\n/g, '\n'));
   return tmp;
 }
 // Stand der Anpassungen im Code: aktuell (strict) oder irgendeine ältere LQID-Version.
