@@ -1,0 +1,30 @@
+diff --git a/crates/victory-gpu/src/host/menu.rs b/crates/victory-gpu/src/host/menu.rs
+index c79d9506..c6b7d970 100644
+--- a/crates/victory-gpu/src/host/menu.rs
++++ b/crates/victory-gpu/src/host/menu.rs
+@@ -1244,6 +1244,25 @@ impl Menu {
+     /// hand), with the command this process was started with (a save import, which must not
+     /// leave the game running; the settings' restarts keep asking for the launcher).
+     fn restart_as(&mut self, then: Then, own_command: bool) {
++        // LQID-PATCH 5: started by the LQID VI Launcher (`VICTORY_LQID_RESTART` names a file): no
++        // console window of our own. What the next start does goes into that file, this run ends,
++        // and the launcher starts the game again itself, with its own console and progress bar.
++        if let Some(file) = std::env::var_os("VICTORY_LQID_RESTART").filter(|v| !v.is_empty()) {
++            let what = match then {
++                Then::Play => "play",
++                Then::Preload => "preload",
++                Then::ClearShaders => "clear-shaders",
++            };
++            if std::fs::write(&file, what).is_ok() {
++                tracing::info!(what, "settings menu: restart through the LQID launcher");
++                // SAFETY: this process, with nothing of its own left to save (as below).
++                unsafe {
++                    use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
++                    TerminateProcess(GetCurrentProcess(), 0);
++                }
++                std::process::exit(0);
++            }
++        }
+         let quoted = |s: &std::ffi::OsStr| format!("'{}'", s.to_string_lossy().replace('\'', "''"));
+         let (play, args) = match std::env::var_os("VICTORY_MENU_PLAY") {
+             // By its variable, not its text: PowerShell also reads typographic quotes as quotes,

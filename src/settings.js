@@ -1,0 +1,56 @@
+// LQID VI Launcher – alle Einstellungen des Victory-F1-Menüs (scripts/play-foxhound.ps1 liest
+// victory-settings.txt bei jedem Start). Der erste Wert ist jeweils Victorys Standard.
+// type 'seg': Umschaltleiste, 'sw': Schalter (on = Wert für AN, off = Wert für AUS).
+const LEAVE_OUT = '02384a60fda6f2d0,731a39171b568298';
+const SCHEMA = [
+  { id: 'perf', title: { de: 'Grafik & Leistung', en: 'Graphics & Performance' }, items: [
+    { v: 'VICTORY_MENU_CONSOLE', type: 'seg', l: { de: 'Konsolen-Profil', en: 'Console profile' }, h: { de: 'Series S ist schneller, Series X schärfer', en: 'Series S is faster, Series X sharper' },
+      o: [['series-x', 'Series X'], ['series-s', 'Series S']] },
+    { v: 'VICTORY_MENU_RES', type: 'seg', l: { de: 'Bildgröße (Series X)', en: 'Picture size (Series X)' }, h: { de: 'Wie groß das Spiel rendert und ausgibt', en: 'How large the game renders and outputs' },
+      o: [['1440', '1440p'], ['1080to1440', '1080 → 1440'], ['4k', '4K']] },
+    { v: 'VICTORY_MENU_DLSS', type: 'seg', l: { de: 'DLSS', en: 'DLSS' }, h: { de: 'NVIDIA-Upscaling', en: 'NVIDIA upscaling' },
+      o: [['quality', 'Quality'], ['off', { de: 'Aus', en: 'Off' }], ['dlaa', 'DLAA'], ['balanced', 'Balanced'], ['performance', 'Perf.']], order: [1, 2, 0, 3, 4] },
+    { v: 'VICTORY_MENU_FRAMEGEN', type: 'seg', l: { de: 'Frame Generation', en: 'Frame generation' }, h: { de: 'Zusätzliche Bilder pro gerendertem Bild (über 2× nur RTX 50)', en: 'Extra frames per rendered frame (above 2× RTX 50 only)' },
+      o: [['0', { de: 'Aus', en: 'Off' }], ['2', '2×'], ['3', '3×'], ['4', '4×'], ['5', '5×'], ['6', '6×']] },
+    { v: 'VICTORY_MENU_FG_TYPE', type: 'seg', l: { de: 'Generator', en: 'Generator' }, h: { de: 'DLSS braucht die GPU-Planung, FSR 3 nur 2×', en: 'DLSS needs GPU scheduling, FSR 3 2× only' },
+      o: [['auto', 'Auto'], ['dlss', 'NVIDIA DLSS'], ['fsr', 'AMD FSR 3']], dependsOn: ['VICTORY_MENU_FRAMEGEN', (x) => x !== '0'] },
+    { v: 'VICTORY_MENU_FPS', type: 'seg', l: { de: 'FPS-Limit', en: 'FPS limit' }, h: { de: '30 ist die Bildrate des Spiels selbst', en: '30 is the game’s own frame rate' },
+      o: [['1000', { de: 'Kein', en: 'None' }], ['120', '120'], ['60', '60'], ['30', '30']] },
+  ] },
+  { id: 'disp', title: { de: 'Anzeige & Steuerung', en: 'Display & Controls' }, items: [
+    { v: 'VICTORY_FULLSCREEN', type: 'sw', on: '1', off: '', def: '', l: { de: 'Randloses Vollbild', en: 'Borderless fullscreen' }, h: { de: 'Spielfenster füllt den ganzen Bildschirm', en: 'Game window fills the whole screen' } },
+    { v: 'VICTORY_MNK', type: 'sw', on: '1', off: '', def: '', l: { de: 'Maus & Tastatur', en: 'Mouse & keyboard' }, h: { de: 'Victorys PC-Steuerung: Maus wie am PC, im Auto W = Gas, Mausrad fürs Waffenrad – Tasten im Spiel unter F1 → KEY BINDINGS', en: 'Victory’s PC controls: mouse like on PC, W = gas in cars, wheel for the weapon wheel – keys in game under F1 → KEY BINDINGS' } },
+    { v: 'VICTORY_MOUSE_CAPTURE', type: 'sw', on: '1', off: '', def: '', l: { de: 'Maus einfangen (alt)', en: 'Capture mouse (old)' }, h: { de: 'Nur ohne „Maus & Tastatur“ nötig', en: 'Only needed without “Mouse & keyboard”' } },
+    { v: 'VICTORY_IME_ENGLISH', type: 'sw', on: '1', off: '', def: '', l: { de: 'Englische Tastaturbelegung', en: 'English keyboard layout' }, h: { de: 'Spiel sieht ein US-Layout', en: 'The game sees a US layout' } },
+    { v: 'VICTORY_FPS_LINE', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'FPS oben anzeigen', en: 'Show FPS at the top' }, h: { de: 'Bildrate oben links im Spiel', en: 'Frame rate top left in game' } },
+    { v: 'VICTORY_PANEL', type: 'sw', on: '1', off: '0', def: '0', l: { de: 'Statistik-Panel (F3)', en: 'Stats panel (F3)' }, h: { de: 'Beim Start direkt eingeblendet', en: 'Shown right from the start' } },
+  ] },
+  { id: 'look', title: { de: 'Bildqualität', en: 'Image quality' }, items: [
+    { v: 'VICTORY_DLSS_PRESET', type: 'seg', l: { de: 'DLSS-Modell', en: 'DLSS model' }, h: { de: 'Voreinstellung des DLSS-Netzes', en: 'DLSS network preset' },
+      o: [['', { de: 'Standard', en: 'Default' }], ['k', 'K'], ['j', 'J'], ['m', 'M'], ['l', 'L']] },
+    { v: 'VICTORY_AMBIENT', type: 'seg', l: { de: 'Licht-Schätzung', en: 'Light estimate' }, h: { de: 'Ersatz fürs indirekte Licht ohne Raytracing', en: 'Stand-in for indirect light without ray tracing' },
+      o: [['0.8', '0.8'], ['', { de: 'Aus', en: 'Off' }], ['0.5', '0.5'], ['1', '1']], order: [1, 2, 0, 3] },
+    { v: 'VICTORY_AMBIENT_SPECULAR', type: 'sw', on: '1', off: '', def: '1', l: { de: 'Reflexions-Schätzung', en: 'Reflection estimate' }, h: { de: 'Ersatz für Spiegelungen ohne Raytracing', en: 'Stand-in for reflections without ray tracing' } },
+    { v: 'VICTORY_AMBIENT_AIR', type: 'seg', l: { de: 'Nebel-Grenze', en: 'Fog cap' }, h: { de: 'Wie stark Luft und Nebel aufhellen dürfen', en: 'How much air and fog may brighten' },
+      o: [['1.5', '1.5'], ['', { de: 'Keine', en: 'None' }], ['1', '1'], ['2', '2']], order: [1, 2, 0, 3] },
+    { v: 'VICTORY_WATER_LIGHT', type: 'sw', on: '1', off: '', def: '', l: { de: 'Wasser-Licht', en: 'Water light' }, h: { de: 'An: grünliches Wasser mit dunklen Blöcken', en: 'On: greenish water with dark blocks' } },
+    { v: 'VICTORY_LEAVE_OUT', type: 'sw', on: LEAVE_OUT, off: '', def: LEAVE_OUT, l: { de: 'Hitzeflimmern weglassen', en: 'Leave out heat haze' }, h: { de: 'Spart GPU-Zeit und verhindert verschmierte Blöcke', en: 'Saves GPU time and avoids smeared blocks' } },
+  ] },
+  { id: 'adv', advanced: true, title: { de: 'Erweitert', en: 'Advanced' }, note: { de: 'Technik-Schalter von Victory – nur ändern, wenn du weißt, was sie tun.', en: 'Victory’s technical switches – only change them if you know what they do.' }, items: [
+    { v: 'VICTORY_BVH_BUILDER', type: 'sw', on: '1', off: '', def: '', l: { de: 'Raytracing', en: 'Ray tracing' }, h: { de: 'Langsam und fehlerhaft', en: 'Slow and broken' } },
+    { v: 'VICTORY_EARLY_DEPTH', type: 'sw', on: '1', off: '', def: '1', l: { de: 'Früher Tiefentest', en: 'Early depth test' }, h: { de: 'Ändert die Shader – danach Preload nötig', en: 'Changes the shaders – needs a preload' } },
+    { v: 'VICTORY_WC_NO_BACK', type: 'sw', on: '1', off: '', def: '1', l: { de: 'Große Rückkopien überspringen', en: 'Skip big copy-backs' }, h: { de: 'Spart rund 5 ms pro Bild', en: 'Saves about 5 ms per frame' } },
+    { v: 'VICTORY_SOFT_VIEWS', type: 'sw', on: 'copies', off: '', def: 'copies', l: { de: 'Soft Views', en: 'Soft views' }, h: { de: 'Keine Hänger bei Szenenschnitten', en: 'No freezes at scene cuts' } },
+    { v: 'VICTORY_TEXTURE_NO_WAIT', type: 'sw', on: '1', off: '', def: '1', l: { de: 'Texturen ohne Warten', en: 'Textures without waiting' }, h: { de: 'Texturen werden nachgeladen statt zu warten', en: 'Textures stream in instead of waiting' } },
+    { v: 'VICTORY_PORT_CONSTANTS', type: 'sw', on: '1', off: '', def: '', l: { de: 'Konstanten-Heap direkt', en: 'Constants heap in place' }, h: { de: 'Experimentell', en: 'Experimental' } },
+    { v: 'VICTORY_RELAY', type: 'seg', l: { de: 'Relay', en: 'Relay' }, h: { de: 'Tempo gegen Dreiecksfehler', en: 'Speed versus triangle errors' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
+    { v: 'VICTORY_CARD_STEPS', type: 'seg', l: { de: 'Card Steps', en: 'Card steps' }, h: { de: 'Stufe der Karten-Schritte', en: 'Card step level' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
+    { v: 'VICTORY_INDIRECT_BATCH', type: 'seg', l: { de: 'Indirect Batch', en: 'Indirect batch' }, h: { de: 'Bündelt indirekte Zeichenbefehle', en: 'Batches indirect draws' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
+    { v: 'VICTORY_CARD_BUFFERS_MIN_KB', type: 'seg', l: { de: 'Karten-Vergleich ab (KB)', en: 'Card compares from (KB)' }, h: { de: 'Puffergröße, ab der verglichen wird', en: 'Buffer size compared from' }, o: [['64', '64'], ['1024', '1024']] },
+  ] },
+];
+const L = (x) => (x == null ? '' : typeof x === 'string' ? x : (x[LANG] ?? x.de));
+function itemDefault(it) { return it.type === 'sw' ? it.def : it.o[0][0]; }
+function itemValue(it, menu) { return it.v in menu ? menu[it.v] : itemDefault(it); }
+function findItem(v) { for (const s of SCHEMA) for (const it of s.items) if (it.v === v) return it; return null; }
+function optLabel(v, value) { const it = findItem(v); const o = it && it.o && it.o.find(([k]) => k === String(value)); return o ? L(o[1]) : String(value); }

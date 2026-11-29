@@ -1,0 +1,754 @@
+// LQID VI Launcher – Hauptprozess
+const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, screen } = require('electron');
+const { spawn, execFile } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+
+const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+const CFG_DIR = path.join(LOCAL, 'LqidVictoryLauncher');
+const CFG_FILE = path.join(CFG_DIR, 'launcher.json');
+const VICTORY_LOGS = path.join(LOCAL, 'victory', 'logs');
+const WIN_FILE = path.join(CFG_DIR, 'window.json');
+
+// Fenstergröße: zuletzt benutzte Größe/Position, sonst volle Bildschirmhöhe und knapp halbe Breite.
+function windowBounds() {
+  const wa = screen.getPrimaryDisplay().workArea;
+  try {
+    const b = JSON.parse(fs.readFileSync(WIN_FILE, 'utf8'));
+    const d = screen.getDisplayMatching(b).workArea;
+    const inside = b.x >= d.x - 20 && b.y >= d.y - 20 && b.x + b.width <= d.x + d.width + 20 && b.y + b.height <= d.y + d.height + 20;
+    if (inside && b.width >= 900 && b.height >= 600) return { ...b, max: !!b.max };
+  } catch { /* erster Start */ }
+  const width = Math.max(1060, Math.min(wa.width, Math.round(wa.width * 0.48)));
+  const height = wa.height;
+  return { x: wa.x + Math.round((wa.width - width) / 2), y: wa.y, width, height, max: false };
+}
+function saveBounds() {
+  if (!win || win.isDestroyed() || win.isMinimized()) return;
+  try {
+    fs.mkdirSync(CFG_DIR, { recursive: true });
+    fs.writeFileSync(WIN_FILE, JSON.stringify({ ...(win.isMaximized() ? win.getNormalBounds() : win.getBounds()), max: win.isMaximized() }));
+  } catch { /* egal */ }
+}
+
+// Wo der Launcher liegt (portable .exe: ihr echter Ordner, nicht der entpackte Temp-Ordner).
+const EXE_FILE = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
+const EXE_DIR = path.dirname(EXE_FILE);
+// Victory-Ordner: der Ordner des Launchers, wenn er in Victory liegt – sonst der Standard des Installers.
+const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.existsSync(path.join(d, 'scripts', 'play-foxhound.ps1'));
+const DEFAULTS = {
+  victoryDir: isVictory(EXE_DIR) ? EXE_DIR : 'C:\\Dev\\VIctory-NVIDIA',
+  gameExe: '',
+  console: 'x', res: '1440', dlss: 'quality', frameGenX: 2, fgType: 'dlss', fps: 0,
+  fullscreen: true, preload: false, ignoreF1: false,
+};
+
+let win = null;
+let game = null;        // laufender Spielprozess (PowerShell + victory.exe)
+let updating = false;
+let LANG = 'de';
+const MSG = {
+  running:   ['Das Spiel läuft bereits.', 'The game is already running.'],
+  updFirst:  ['Erst das Update abschließen.', 'Finish the update first.'],
+  outside:   ['victory.exe läuft schon (außerhalb des Launchers).', 'victory.exe is already running (outside the launcher).'],
+  noScript:  ['scripts\\play-nvidia.ps1 nicht im Victory-Ordner gefunden.', 'scripts\\play-nvidia.ps1 not found in the Victory folder.'],
+  noGame:    ['Spiel-EXE nicht gefunden.', 'Game EXE not found.'],
+  noGit:     ['Kein Git-Ordner', 'Not a Git folder'],
+  offline:   ['Keine Verbindung zu GitHub', 'No connection to GitHub'],
+  stillRun:  ['Das Spiel läuft noch – bitte zuerst schließen.', 'The game is still running – please close it first.'],
+  dl:        ['Update herunterladen', 'Downloading update'],
+  build:     ['Victory neu bauen', 'Rebuilding Victory'],
+  done:      ['Victory ist aktuell.', 'Victory is up to date.'],
+  fail:      ['Update nicht abgeschlossen – siehe Protokoll.', 'Update not completed – see the log.'],
+  images:    ['Bilder', 'Images'],
+  switch:    ['Auf die gewählte Quelle umstellen', 'Switching to the chosen source'],
+  saveLocal: ['Eigene Änderungen gesichert (lqid-local.patch)', 'Own changes saved (lqid-local.patch)'],
+  applyLocal:['Eigene Änderungen wieder einspielen', 'Re-applying own changes'],
+  applyFail: ['Eigene Änderungen passen nicht zum Update – sie liegen in lqid-local.patch', 'Own changes do not fit the update – they are kept in lqid-local.patch'],
+  built:     ['Victory ist neu gebaut.', 'Victory has been rebuilt.'],
+  rbSave:    ['Aktuellen Stand sichern', 'Saving the current state'],
+  rbGo:      ['Zurück zu Version {h}', 'Back to version {h}'],
+  rbDone:    ['Victory ist wieder auf Version {h}.', 'Victory is back on version {h}.'],
+  rbFail:    ['Zurück zur alten Version fehlgeschlagen.', 'Going back to the old version failed.'],
+  selfDl:    ['Launcher-Update wird geladen …', 'Downloading launcher update …'],
+  selfBad:   ['Launcher-Update unvollständig geladen – bitte später erneut.', 'Launcher update incomplete – please try again later.'],
+  selfNone:  ['Kein Launcher-Update gefunden.', 'No launcher update found.'],
+  restart:   ['Victory startet neu (aus dem F1-Menü) …', 'Victory restarts (from the F1 menu) …'],
+  autoBuild: ['Victory-Code ist neuer als das Programm – wird vor dem Start neu gebaut (einmalig ein paar Minuten) …', 'Victory code is newer than the program – rebuilding before the start (a few minutes, once) …'],
+  autoFail:  ['Neu bauen fehlgeschlagen – Start abgebrochen. Details stehen oben in der Konsole.', 'Rebuild failed – start cancelled. Details are in the console above.'],
+  iGit:      ['Git installieren', 'Installing Git'],
+  iVc:       ['Visual Studio Build Tools installieren (dauert länger, evtl. Windows-Abfrage bestätigen)', 'Installing Visual Studio Build Tools (takes a while, confirm the Windows prompt if asked)'],
+  iRust:     ['Rust installieren', 'Installing Rust'],
+  iClone:    ['Victory herunterladen', 'Downloading Victory'],
+  iPatch:    ['LQID-Anpassungen einspielen', 'Applying LQID changes'],
+  lqidThere: ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) sind drin', 'LQID changes (mouse, crouch, driving) are in'],
+  lqidAdd:   ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) einspielen', 'Applying LQID changes (mouse, crouch, driving)'],
+  lqidNone:  ['LQID-Anpassungen passen nicht zu diesem Victory-Stand', 'LQID changes do not fit this Victory state'],
+  lqidSkip:  ['Update installiert – die LQID-Extras (Fahrmodus G, Mausrad, FAHREN/LAUFEN) passen noch nicht dazu. Die Maus geht trotzdem (offizielle Steuerung); die Extras kommen mit dem nächsten Launcher-Update.', 'Update installed – the LQID extras (driving mode G, mouse wheel, DRIVE/WALK) do not fit it yet. The mouse still works (official controls); the extras return with the next launcher update.'],
+  lqidBack:  ['Update rückgängig gemacht: ohne passende Maus-Anpassungen würde die Maus nicht mehr gehen. Nimm das Original oder warte auf ein Launcher-Update.', 'Update undone: without matching mouse changes the mouse would stop working. Use the original or wait for a launcher update.'],
+  iPatchThere:['LQID-Anpassungen sind schon drin', 'LQID changes are already in'],
+  iPatchFail:['LQID-Anpassungen passen nicht zu dieser Victory-Version – Victory läuft trotzdem, nur ohne Maus-Extras', 'LQID changes do not fit this Victory version – Victory still runs, without the mouse extras'],
+  iDlss:     ['NVIDIA-Dateien für DLSS und Frame Generation holen (ca. 70 MB)', 'Fetching NVIDIA files for DLSS and frame generation (about 70 MB)'],
+  iDlssFail: ['NVIDIA-Dateien fehlen – Victory läuft ohne DLSS', 'NVIDIA files missing – Victory runs without DLSS'],
+  iFailGit:  ['Git konnte nicht installiert werden.', 'Git could not be installed.'],
+  iFailVc:   ['Build Tools konnten nicht installiert werden.', 'Build Tools could not be installed.'],
+  iFailRust: ['Rust konnte nicht installiert werden.', 'Rust could not be installed.'],
+  iDirBusy:  ['Der Zielordner ist nicht leer und ist kein Victory-Ordner.', 'The target folder is not empty and is not a Victory folder.'],
+  iFailClone:['Victory konnte nicht heruntergeladen werden.', 'Victory could not be downloaded.'],
+  iDone:     ['Victory ist installiert.', 'Victory is installed.'],
+};
+const M = (k, v = {}) => MSG[k][LANG === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (_, n) => (n in v ? v[n] : `{${n}}`));
+
+function send(ch, data) { if (win && !win.isDestroyed()) win.webContents.send(ch, data); }
+
+function createWindow() {
+  const b = windowBounds();
+  win = new BrowserWindow({
+    x: b.x, y: b.y, width: b.width, height: b.height, minWidth: 1000, minHeight: 680,
+    frame: false, backgroundColor: '#0b0814', show: false,
+    icon: nativeImage.createFromPath(path.join(__dirname, 'icon.png')),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  win.loadFile(path.join(__dirname, 'index.html'));
+  win.once('ready-to-show', () => { if (b.max) win.maximize(); win.show(); });
+  let t = null;
+  const later = () => { clearTimeout(t); t = setTimeout(saveBounds, 400); };
+  win.on('resize', later); win.on('move', later); win.on('close', saveBounds);
+  win.on('maximize', () => send('win:state', { max: true }));
+  win.on('unmaximize', () => send('win:state', { max: false }));
+}
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => app.quit());
+
+// ------------------------------------------------------------ Fenster
+ipcMain.on('lang', (_e, l) => { LANG = l === 'en' ? 'en' : 'de'; });
+ipcMain.on('win:min', () => win.minimize());
+ipcMain.on('win:max', () => (win.isMaximized() ? win.unmaximize() : win.maximize()));
+ipcMain.on('win:close', () => { saveBounds(); app.quit(); });
+ipcMain.on('win:progress', (_e, v) => { if (win) win.setProgressBar(v < 0 ? -1 : v, { mode: v === 2 ? 'indeterminate' : 'normal' }); });
+
+// ------------------------------------------------------------ Einstellungen
+ipcMain.handle('cfg:load', () => {
+  try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')) }; } catch { return { ...DEFAULTS }; }
+});
+ipcMain.handle('cfg:save', (_e, cfg) => {
+  fs.mkdirSync(CFG_DIR, { recursive: true });
+  fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2));
+  return true;
+});
+
+// ------------------------------------------------------------ System
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { windowsHide: true, encoding: 'utf8', maxBuffer: 8 << 20, ...opts }, (err, stdout, stderr) =>
+      resolve({ code: err ? (err.code ?? 1) : 0, out: (stdout || '').trim(), err: (stderr || '').trim() }));
+  });
+}
+ipcMain.handle('sys:hags', async () => {
+  const r = await run('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers', '/v', 'HwSchMode']);
+  return /HwSchMode\s+REG_DWORD\s+0x2\b/i.test(r.out);
+});
+ipcMain.handle('sys:check', (_e, cfg) => ({
+  victory: fs.existsSync(path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1')),
+  game: fs.existsSync(cfg.gameExe),
+  dlssFiles: fs.existsSync(path.join(cfg.victoryDir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
+  built: fs.existsSync(path.join(cfg.victoryDir, 'target', 'release', 'victory.exe')),
+}));
+// Banner-Bild in den eigenen Ordner kopieren, damit es bleibt, auch wenn das Original gelöscht wird.
+ipcMain.handle('img:import', (_e, src) => {
+  try {
+    if (!src || !fs.existsSync(src)) return null;
+    if (path.dirname(path.resolve(src)).toLowerCase() === CFG_DIR.toLowerCase()) return src;
+    fs.mkdirSync(CFG_DIR, { recursive: true });
+    const dest = path.join(CFG_DIR, `banner-${Date.now()}${path.extname(src).toLowerCase()}`);
+    fs.copyFileSync(src, dest);
+    for (const f of fs.readdirSync(CFG_DIR)) if (/^banner-\d+\./.test(f) && path.join(CFG_DIR, f) !== dest) fs.rmSync(path.join(CFG_DIR, f), { force: true });
+    return dest;
+  } catch { return null; }
+});
+ipcMain.handle('img:load', (_e, p) => {
+  try {
+    if (!p || !fs.existsSync(p)) return null;
+    const ext = path.extname(p).slice(1).toLowerCase().replace('jpg', 'jpeg');
+    return `data:image/${ext};base64,${fs.readFileSync(p).toString('base64')}`;
+  } catch { return null; }
+});
+ipcMain.handle('sys:fingerprint', async (_e, repo) => {
+  // Nur was den Shader-Cache ungültig macht (crates/victory-gpu/build.rs → VICTORY_TRANSLATOR):
+  // der Übersetzer, shader_cache.rs, Cargo.lock und die Rust-Version. Andere Updates behalten den Cache.
+  const TRANSLATOR = ['crates/victory-shader', 'crates/victory-gpu/src/shader_cache.rs', 'Cargo.lock', 'rust-toolchain.toml'];
+  const head = (await run('git', ['-C', repo, 'log', '-1', '--format=%h', '--', ...TRANSLATOR])).out || '';
+  let driver = (await run('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'])).out.split(/\r?\n/)[0].trim();
+  if (!driver) {
+    const r = await run('powershell.exe', ['-NoProfile', '-Command', "(Get-CimInstance Win32_VideoController | Where-Object Name -like '*NVIDIA*' | Select-Object -First 1).DriverVersion"]);
+    driver = r.out.trim();
+  }
+  return { victory: head, driver };
+});
+// ------------------------------------------------------------ F1-Menü-Datei (gemeinsam mit Victory)
+const menuFile = (dir) => path.join(dir, 'victory-settings.txt');
+ipcMain.handle('sys:mnk', (_e, dir) => fs.existsSync(path.join(dir, 'crates', 'victory-hle', 'src', 'modules', 'mnk.rs')));
+ipcMain.handle('menu:read', (_e, dir) => {
+  const out = {};
+  try {
+    for (const line of fs.readFileSync(menuFile(dir), 'utf8').split(/\r?\n/)) {
+      const mm = line.match(/^\s*(VICTORY_[A-Z0-9_]+)\s*=(.*)$/);
+      if (mm) out[mm[1]] = mm[2].trim();
+    }
+  } catch { /* noch keine Datei */ }
+  return out;
+});
+ipcMain.handle('menu:write', (_e, { dir, values }) => {
+  const file = menuFile(dir);
+  let lines = [];
+  try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { /* neu */ }
+  const left = { ...values };
+  lines = lines.map((line) => {
+    const mm = line.match(/^\s*(VICTORY_[A-Z0-9_]+)\s*=/);
+    if (mm && mm[1] in left) { const v = left[mm[1]]; delete left[mm[1]]; return `${mm[1]}=${v}`; }
+    return line;
+  });
+  while (lines.length && lines[lines.length - 1] === '') lines.pop();
+  for (const [k, v] of Object.entries(left)) lines.push(`${k}=${v}`);
+  fs.writeFileSync(file, lines.join('\r\n') + '\r\n');
+  return true;
+});
+ipcMain.handle('menu:reset', (_e, dir) => {
+  const file = menuFile(dir);
+  if (fs.existsSync(file)) fs.renameSync(file, file + '.bak');   // nie löschen, nur beiseitelegen
+  return true;
+});
+
+ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
+ipcMain.on('sys:logs', () => { fs.mkdirSync(VICTORY_LOGS, { recursive: true }); shell.openPath(VICTORY_LOGS); });
+ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
+ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
+  const r = kind === 'file'
+    ? await dialog.showOpenDialog(win, { defaultPath: current, filters: [{ name: 'GTA VI', extensions: ['exe'] }], properties: ['openFile'] })
+    : kind === 'image'
+      ? await dialog.showOpenDialog(win, { defaultPath: current || undefined, filters: [{ name: M('images'), extensions: ['jpg', 'jpeg', 'png', 'webp'] }], properties: ['openFile'] })
+      : await dialog.showOpenDialog(win, { defaultPath: current, properties: ['openDirectory'] });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+async function victoryRunning() {
+  const r = await run('tasklist', ['/FI', 'IMAGENAME eq victory.exe', '/NH']);
+  return /victory\.exe/i.test(r.out);
+}
+
+// ------------------------------------------------------------ Spielen
+function ps(file, args, cwd, env) {
+  return spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', file, ...args], { cwd, windowsHide: true, env: env || process.env });
+}
+// Offizielle Maus+Tastatur (F1 „MOUSE AND KEYBOARD“): Victory schaltet sie nur ein, wenn VICTORY_MNK_BINDINGS auf
+// eine bindings.ini zeigt. play-foxhound.ps1 löscht alle VICTORY_*-Umgebungsvariablen und nimmt nur, was in
+// victory-settings.txt steht – deshalb kommt der Pfad dort hinein (auch für Neustarts aus dem F1-Menü).
+// Aus: Pfad wieder leeren, sonst bliebe die Steuerung trotzdem an.
+function syncMnk(dir) {
+  try {
+    const file = menuFile(dir);
+    const menu = fs.readFileSync(file, 'utf8');
+    const on = /^\s*VICTORY_MNK\s*=\s*1\s*$/m.test(menu);
+    const cur = (menu.match(/^\s*VICTORY_MNK_BINDINGS\s*=(.*)$/m) || [])[1]?.trim() || '';
+    let want = '';
+    if (on) {
+      const home = path.join(process.env.LOCALAPPDATA || os.homedir(), 'victory');
+      want = path.join(home, 'bindings.ini');
+      const def = path.join(dir, 'bindings.ini');
+      if (!fs.existsSync(want) && fs.existsSync(def)) { fs.mkdirSync(home, { recursive: true }); fs.copyFileSync(def, want); }
+      if (!fs.existsSync(want)) want = '';
+    }
+    if (cur === want) return;
+    const lines = menu.split(/\r?\n/).filter((l) => !/^\s*VICTORY_MNK_BINDINGS\s*=/.test(l));
+    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    lines.push(`VICTORY_MNK_BINDINGS=${want}`);
+    fs.writeFileSync(file, lines.join('\r\n') + '\r\n');
+  } catch { /* noch keine Einstellungen */ }
+}
+function pipeLines(stream, ch) {
+  let buf = '';
+  stream.setEncoding('utf8');
+  stream.on('data', (d) => {
+    buf += d; const lines = buf.split(/\r?\n/); buf = lines.pop();
+    for (let l of lines) { l = l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''); if (l.trim()) send(ch, l); }
+  });
+}
+
+
+// Muss Victory neu gebaut werden? Ja, wenn irgendeine Quelldatei (oder Cargo.lock) neuer ist als victory.exe –
+// z. B. nach eingespielten LQID-Anpassungen oder einem Update ohne Build.
+function newestSource(dir) {
+  let newest = 0;
+  const walk = (d, depth) => {
+    let list = [];
+    try { list = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of list) {
+      if (e.name === 'target' || e.name.startsWith('.')) continue;
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (depth < 8) walk(f, depth + 1); }
+      else if (/\.(rs|toml|ini|hlsl|wgsl)$/.test(e.name) || e.name === 'Cargo.lock') {
+        try { newest = Math.max(newest, fs.statSync(f).mtimeMs); } catch { /* weg */ }
+      }
+    }
+  };
+  for (const sub of ['crates', 'apps', 'xtask']) walk(path.join(dir, sub), 0);
+  for (const f of ['Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml']) { try { newest = Math.max(newest, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* fehlt */ } }
+  return newest;
+}
+function needsBuild(dir) {
+  const exe = path.join(dir, 'target', 'release', 'victory.exe');
+  try { return newestSource(dir) > fs.statSync(exe).mtimeMs + 1000; } catch { return true; }
+}
+function cargoBuild(dir, ch) {
+  return new Promise((resolve) => {
+    const p = spawn('cargo', ['build', '--release', '--locked', '-p', 'victory'], { cwd: dir, env: toolEnv(), windowsHide: true });
+    pipeLines(p.stdout, ch); pipeLines(p.stderr, ch);
+    p.on('error', (e) => { send(ch, String(e)); resolve(1); });
+    p.on('exit', (c) => resolve(c ?? 1));
+  });
+}
+
+// Startet das Spiel über Victorys Skript – ohne dessen eigene Fenster: kein Preload-Fenster (der Launcher zeigt
+// den Fortschritt), und Neustarts aus dem F1-Menü (Preload, Shader löschen, Aufwärm-Neustart) laufen über eine
+// Datei, die der Launcher nach dem Ende liest, statt über ein neues PowerShell-Fenster.
+function startGame(cfg, what) {
+  const dir = cfg.victoryDir;
+  const play = path.join(dir, 'scripts', 'play-nvidia.ps1');
+  const script = (() => { try { return fs.readFileSync(path.join(dir, 'scripts', 'play-foxhound.ps1'), 'utf8'); } catch { return ''; } })();
+  const restartFile = path.join(dir, 'lqid-restart.txt');
+  try { fs.unlinkSync(restartFile); } catch { /* keine */ }
+  const a = ['-Exe', cfg.gameExe];
+  if (what === 'preload') a.push('-Preload');
+  if (script.includes('NoPreloadWindow')) a.push('-NoPreloadWindow');
+  if (script.includes('$More')) a.push('-More', `VICTORY_LQID_RESTART=${restartFile}`);
+  const env = { ...process.env };
+  if (what === 'clear-shaders') env.VICTORY_CLEAR_SHADERS = '1';
+  game = ps(play, a, dir, env);
+  pipeLines(game.stdout, 'game:log'); pipeLines(game.stderr, 'game:log');
+  game.on('exit', (code) => {
+    game = null;
+    let next = '';
+    try { next = fs.readFileSync(restartFile, 'utf8').trim(); fs.unlinkSync(restartFile); } catch { /* kein Neustart */ }
+    if (['play', 'preload', 'clear-shaders'].includes(next)) {
+      send('game:log', `▸ ${M('restart')}`);
+      setTimeout(() => { if (!game) { syncMnk(dir); startGame(cfg, next); } }, 2500);
+      return;
+    }
+    send('game:exit', code);
+  });
+}
+
+// ------------------------------------------------------------ Launcher-Update (GitHub Releases)
+// Neue Versionen kommen als GitHub Release mit der .exe als Anhang. Der Launcher vergleicht die Version,
+// lädt die neue .exe, ersetzt sich nach dem Beenden selbst und startet neu.
+const PKG = require('../package.json');
+const SELF_REPO = (PKG.launcherRepo || '').trim();          // "besitzer/repo"
+const ASSET = 'LQID-VI-Launcher.exe';
+const verParts = (v) => String(v || '').replace(/^v/i, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
+function newer(a, b) {
+  const x = verParts(a), y = verParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+let selfRelease = null;
+ipcMain.handle('self:check', async () => {
+  const current = app.getVersion();
+  if (!SELF_REPO) return { ok: false, current };
+  try {
+    const r = await fetch(`https://api.github.com/repos/${SELF_REPO}/releases/latest`, { headers: { 'User-Agent': 'LQID-VI-Launcher', Accept: 'application/vnd.github+json' } });
+    if (!r.ok) return { ok: false, current, msg: `GitHub ${r.status}` };
+    const rel = await r.json();
+    const asset = (rel.assets || []).find((a) => a.name === ASSET);
+    const version = String(rel.tag_name || '').replace(/^v/i, '');
+    selfRelease = asset ? { version, url: asset.browser_download_url, size: asset.size } : null;
+    return { ok: true, current, version, available: !!asset && newer(version, current), notes: rel.body || '', page: rel.html_url, date: rel.published_at };
+  } catch (e) { return { ok: false, current, msg: String(e.message || e) }; }
+});
+ipcMain.handle('self:install', async () => {
+  if (!selfRelease || !newer(selfRelease.version, app.getVersion())) return { ok: false, msg: M('selfNone') };
+  if (game || updating) return { ok: false, msg: M('stillRun') };
+  send('self:progress', 0);
+  const tmp = path.join(os.tmpdir(), 'LQID-VI-Launcher.new.exe');
+  try {
+    const r = await fetch(selfRelease.url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
+    if (!r.ok || !r.body) return { ok: false, msg: `${M('selfBad')} (${r.status})` };
+    const total = Number(r.headers.get('content-length')) || selfRelease.size || 0;
+    const out = fs.createWriteStream(tmp);
+    let got = 0;
+    for await (const chunk of r.body) {
+      got += chunk.length;
+      if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+      if (total) send('self:progress', got / total);
+    }
+    await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    if ((selfRelease.size && got !== selfRelease.size) || got < 10 * 1024 * 1024) return { ok: false, msg: M('selfBad') };
+  } catch (e) { return { ok: false, msg: `${M('selfBad')} (${e.message || e})` }; }
+  // Kleines Hilfsskript: warten, bis dieser Launcher zu ist, dann ersetzen und neu starten.
+  const cmd = path.join(os.tmpdir(), 'lqid-vi-launcher-update.cmd');
+  fs.writeFileSync(cmd, [
+    '@echo off',
+    'set n=0',
+    ':wait',
+    `move /y "${tmp}" "${EXE_FILE}" >nul 2>&1 && goto ok`,
+    'set /a n+=1',
+    'if %n% geq 60 exit /b 1',
+    'timeout /t 1 /nobreak >nul',
+    'goto wait',
+    ':ok',
+    `start "" "${EXE_FILE}"`,
+  ].join('\r\n') + '\r\n');
+  spawn('cmd.exe', ['/c', cmd], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  setTimeout(() => app.quit(), 300);
+  return { ok: true };
+});
+ipcMain.handle('self:page', () => { if (SELF_REPO) shell.openExternal(`https://github.com/${SELF_REPO}/releases/latest`); });
+ipcMain.handle('game:play', async (_e, cfg) => {
+  if (game) return { ok: false, msg: M('running') };
+  if (updating) return { ok: false, msg: M('updFirst') };
+  if (await victoryRunning()) return { ok: false, msg: M('outside') };
+  const play = path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1');
+  if (!fs.existsSync(play)) return { ok: false, msg: M('noScript') };
+  if (!fs.existsSync(cfg.gameExe)) return { ok: false, msg: M('noGame') };
+
+  syncMnk(cfg.victoryDir);
+  // LQID-Anpassungen sicherstellen; ist der Code danach neuer als das Programm, vor dem Start neu bauen.
+  await ensureLqid(cfg.victoryDir, 'game:log');
+  if (needsBuild(cfg.victoryDir)) {
+    updating = true;
+    send('game:log', `▸ ${M('autoBuild')}`);
+    const code = await cargoBuild(cfg.victoryDir, 'game:log');
+    updating = false;
+    if (code !== 0) { send('game:log', `✗ ${M('autoFail')}`); return { ok: false, msg: M('autoFail') }; }
+    send('game:log', `✓ ${M('built')}`);
+  }
+  startGame(cfg, cfg.preload ? 'preload' : 'play');
+  return { ok: true };
+});
+ipcMain.handle('game:fullscreen', (_e, dir) => {
+  const fsScript = path.join(dir, 'scripts', 'fullscreen.ps1');
+  if (!fs.existsSync(fsScript)) return false;
+  ps(fsScript, [], dir); return true;
+});
+ipcMain.handle('game:stop', async () => {
+  if (!game) return false;
+  await run('taskkill', ['/PID', String(game.pid), '/T', '/F']);
+  return true;
+});
+
+// ------------------------------------------------------------ Update-Quellen (Original + Forks)
+const ORIGINAL = { owner: 'trustno1-coder', repo: 'VIctory-NVIDIA' };
+const GH = 'https://api.github.com';
+async function gh(p) {
+  const r = await fetch(GH + p, { headers: { 'User-Agent': 'LQID-VI-Launcher', Accept: 'application/vnd.github+json' } });
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  return r.json();
+}
+async function reachable(url) { return (await run('git', ['ls-remote', '--heads', url], { env: toolEnv(), timeout: 20000 })).code === 0; }
+const days = (iso) => (Date.now() - new Date(iso)) / 864e5;
+// Bewertung: das Original ist vertrauenswürdig und liegt immer vorn, solange es erreichbar ist. Forks punkten mit
+// echten eigenen Änderungen, Aktualität und Sternen – und verlieren, wenn ihnen Stände des Originals fehlen.
+function score(s) {
+  if (!s.reachable) return -1e9;
+  if (s.original) return 1000;   // das Original bleibt bei „Automatisch“ immer vorn
+  let v = 0;
+  v += Math.min(s.ahead || 0, 40);
+  v -= (s.behind || 0) * 3;
+  v += Math.min(s.stars || 0, 25);          // Sterne zählen, aber begrenzt
+  if (s.ahead == null) v -= 10;             // Vergleich mit dem Original nicht möglich: eigene Geschichte
+  if (LQID_PATCHES[s.id]) v += 15;          // Maus-Anpassungen gibt es für diese Variante
+  const d = s.pushed ? days(s.pushed) : 999;
+  v += d < 3 ? 12 : d < 14 ? 6 : d < 60 ? 2 : 0;
+  return Math.min(v, 900);
+}
+ipcMain.handle('src:scan', async (_e, known) => {
+  const out = [];
+  let api = true;
+  try {
+    const orig = await gh(`/repos/${ORIGINAL.owner}/${ORIGINAL.repo}`);
+    out.push({ id: orig.full_name, url: orig.clone_url, web: orig.html_url, branch: orig.default_branch, original: true, stars: orig.stargazers_count, pushed: orig.pushed_at, ahead: 0, behind: 0 });
+    // Nur Forks mit eigenen Änderungen (nach dem Abspalten gepusht); unveränderte Kopien zählen nicht.
+    const lists = await Promise.all(['stargazers', 'newest'].map((s) => gh(`/repos/${ORIGINAL.owner}/${ORIGINAL.repo}/forks?sort=${s}&per_page=100`).catch(() => [])));
+    const seen = new Set();
+    const forks = lists.flat().filter((f) => !seen.has(f.full_name) && seen.add(f.full_name))
+      .filter((f) => new Date(f.pushed_at) - new Date(f.created_at) > 60000)
+      .sort((a, b) => (b.stargazers_count - a.stargazers_count) || (new Date(b.pushed_at) - new Date(a.pushed_at)))
+      .slice(0, 8);
+    for (const f of forks) {
+      let ahead = null, behind = null;
+      try {
+        const c = await gh(`/repos/${ORIGINAL.owner}/${ORIGINAL.repo}/compare/${orig.default_branch}...${f.owner.login}:${f.default_branch}`);
+        ahead = c.ahead_by; behind = c.behind_by;
+      } catch { /* Vergleich nicht möglich */ }
+      out.push({ id: f.full_name, url: f.clone_url, web: f.html_url, branch: f.default_branch, original: false, stars: f.stargazers_count, pushed: f.pushed_at, ahead, behind });
+    }
+  } catch {
+    api = false;   // GitHub-API nicht erreichbar oder Original gelöscht: bekannte Quellen weiterverwenden
+    for (const k of known || []) out.push({ ...k });
+    if (!out.some((s) => s.original)) out.unshift({ id: `${ORIGINAL.owner}/${ORIGINAL.repo}`, url: `https://github.com/${ORIGINAL.owner}/${ORIGINAL.repo}.git`, web: `https://github.com/${ORIGINAL.owner}/${ORIGINAL.repo}`, branch: 'main', original: true });
+  }
+  await Promise.all(out.map(async (s) => { s.reachable = await reachable(s.url); }));
+  for (const s of out) { s.score = score(s); s.lqid = !!LQID_PATCHES[s.id]; delete s.best; }
+  out.sort((a, b) => b.score - a.score);
+  if (out[0]?.reachable) out[0].best = true;
+  return { api, sources: out, at: Date.now() };
+});
+ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(url)) shell.openExternal(url); });
+
+// LQID-Anpassungen: je Victory-Variante ein passender Patch (die Varianten haben verschiedenen Code).
+const LQID_PATCHES = { 'trustno1-coder/VIctory-NVIDIA': 'lqid-victory.patch', 'Kemerd/VIctory-NVIDIA-RT': 'lqid-kemerd.patch' };
+function patchTmp(name) {
+  const tmp = path.join(os.tmpdir(), name);
+  fs.writeFileSync(tmp, fs.readFileSync(path.join(__dirname, 'patches', name)));
+  return tmp;
+}
+// Stand der Anpassungen im Code: aktuell (strict) oder irgendeine ältere LQID-Version.
+const LQID_MARKS = ['LQID-PATCH 5', 'LQID: Shift sprints (A), Space jumps (X)'];
+function lqidIn(repo, any = false) {
+  let src = '';
+  for (const f of [['crates', 'victory-hle', 'src', 'modules', 'gameinput.rs'], ['crates', 'victory-gpu', 'src', 'host', 'menu.rs']]) {
+    try { src += fs.readFileSync(path.join(repo, ...f), 'utf8'); } catch { /* fehlt */ }
+  }
+  return LQID_MARKS.some((m) => src.includes(m)) || (any && (src.includes('fn fallback_driving') || src.includes('LQID-PATCH')));
+}
+// Spielt den passenden Patch ein (nur wenn er sauber passt – nie mit Konfliktmarken). true = Anpassungen sind drin.
+async function ensureLqid(repo, ch) {
+  if (lqidIn(repo)) { send(ch, `✓ ${M('lqidThere')}`); return true; }
+  // Eine ältere LQID-Version ist drin: zurück auf den sauberen Stand, dann die aktuelle einspielen.
+  // (Nur die eigenen Änderungen gehen verloren – sie stehen vorher in lqid-local.patch.)
+  if (lqidIn(repo, true)) {
+    const d = await git(repo, ['diff', '--binary']);
+    if (d.code === 0 && d.out.trim()) fs.writeFileSync(path.join(repo, 'lqid-local.patch'), d.out + '\n');
+    await git(repo, ['checkout', '--', '.']);
+  }
+  send(ch, `▸ ${M('lqidAdd')}`);
+  for (const name of [...new Set(Object.values(LQID_PATCHES))]) {
+    const f = patchTmp(name);
+    if ((await run('git', ['-C', repo, 'apply', '--check', '--whitespace=nowarn', f])).code !== 0) continue;
+    if ((await run('git', ['-C', repo, 'apply', '--whitespace=nowarn', f])).code === 0 && lqidIn(repo)) { send(ch, `✓ ${M('lqidThere')}`); return true; }
+  }
+  send(ch, `✗ ${M('lqidNone')}`);
+  return false;
+}
+
+// ------------------------------------------------------------ Updates
+async function git(repo, args) { return run('git', ['-C', repo, ...args]); }
+
+// Prüft über die gewählte Quelle (Remote "lqid-src"); ist sie nicht erreichbar, nacheinander die nächsten.
+async function useSource(repo, s) {
+  if ((await git(repo, ['remote', 'set-url', 'lqid-src', s.url])).code !== 0) await git(repo, ['remote', 'add', 'lqid-src', s.url]);
+  return (await run('git', ['-C', repo, 'fetch', '--quiet', 'lqid-src', s.branch], { env: toolEnv(), timeout: 120000 })).code === 0;
+}
+ipcMain.handle('upd:check', async (_e, { repo, sources }) => {
+  if (!fs.existsSync(path.join(repo, '.git'))) return { ok: false, msg: M('noGit') };
+  const head = await git(repo, ['log', '-1', '--format=%h|%cI|%s']);
+  const [hash, date, subject] = head.out.split('|');
+  const list = sources && sources.length ? sources : [{ id: 'origin', url: (await git(repo, ['remote', 'get-url', 'origin'])).out, branch: 'main', original: true }];
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (!(await useSource(repo, s))) continue;
+    const ref = `lqid-src/${s.branch}`;
+    const ff = (await git(repo, ['merge-base', '--is-ancestor', 'HEAD', ref])).code === 0;
+    const behind = parseInt((await git(repo, ['rev-list', '--count', `HEAD..${ref}`])).out, 10) || 0;
+    const log = (await git(repo, ['log', '--format=%h|%cI|%s', '-n', '20', `HEAD..${ref}`])).out
+      .split('\n').filter(Boolean).map((l) => { const [h, d, ...r] = l.split('|'); return { hash: h, date: d, subject: r.join('|') }; });
+    return { ok: true, source: s, fellBack: i > 0, branch: s.branch, ff, hash, date, subject, behind, log };
+  }
+  return { ok: false, msg: M('offline'), hash, date, subject };
+});
+
+// ------------------------------------------------------------ Victory installieren
+const REPO_URL = 'https://github.com/trustno1-coder/VIctory-NVIDIA';
+const HOME = os.homedir();
+const PF = process.env.ProgramFiles || 'C:\\Program Files';
+const PF86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+// Frisch installierte Werkzeuge stehen noch nicht im PATH dieses Prozesses.
+function toolEnv() {
+  const extra = [path.join(HOME, '.cargo', 'bin'), path.join(PF, 'Git', 'cmd'), path.join(LOCAL, 'Microsoft', 'WindowsApps')];
+  return { ...process.env, PATH: [...extra, process.env.PATH || ''].join(';') };
+}
+async function has(cmd, args) { const r = await run(cmd, args, { env: toolEnv() }); return r.code === 0; }
+async function hasVcTools() {
+  const vswhere = path.join(PF86, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe');
+  if (!fs.existsSync(vswhere)) return false;
+  const r = await run(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath']);
+  return r.out.trim().length > 0;
+}
+async function instState(dir) {
+  return {
+    git: await has('git', ['--version']),
+    vc: await hasVcTools(),
+    rust: await has('cargo', ['--version']),
+    repo: fs.existsSync(path.join(dir, '.git')),
+    dlss: fs.existsSync(path.join(dir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
+    built: fs.existsSync(path.join(dir, 'target', 'release', 'victory.exe')),
+    lqid: lqidIn(dir),
+  };
+}
+ipcMain.handle('inst:check', (_e, dir) => instState(dir));
+ipcMain.handle('inst:run', async (_e, dir, srcUrl) => {
+  if (game || updating) return { ok: false, msg: M('stillRun') };
+  updating = true;
+  const env = toolEnv();
+  const stepRun = (id, label, cmd, args, cwd) => new Promise((resolve) => {
+    send('inst:step', { id, state: 'run' });
+    send('inst:log', `▸ ${label}`);
+    const p = spawn(cmd, args, { cwd, env, windowsHide: true });
+    pipeLines(p.stdout, 'inst:log'); pipeLines(p.stderr, 'inst:log');
+    p.on('error', (e) => { send('inst:log', String(e)); resolve(1); });
+    p.on('exit', (c) => resolve(c ?? 1));
+  });
+  const done = (id, ok) => send('inst:step', { id, state: ok ? 'ok' : 'err' });
+  const winget = (pkg, extra = []) => ['install', '--id', pkg, '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements', ...extra];
+  const fail = (id, msg) => { done(id, false); updating = false; return { ok: false, msg }; };
+  try {
+    let st = await instState(dir);
+    // 1) Git
+    if (!st.git) { const c = await stepRun('git', M('iGit'), 'winget', winget('Git.Git')); if (c !== 0 && !(await has('git', ['--version']))) return fail('git', M('iFailGit')); }
+    done('git', true);
+    // 2) Visual Studio Build Tools (C++)
+    if (!st.vc) {
+      const c = await stepRun('vc', M('iVc'), 'winget', winget('Microsoft.VisualStudio.2022.BuildTools', ['--override', '--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended']));
+      if (c !== 0 && !(await hasVcTools())) return fail('vc', M('iFailVc'));
+    }
+    done('vc', true);
+    // 3) Rust
+    if (!st.rust) { const c = await stepRun('rust', M('iRust'), 'winget', winget('Rustlang.Rustup')); if (c !== 0 && !(await has('cargo', ['--version']))) return fail('rust', M('iFailRust')); }
+    done('rust', true);
+    // 4) Victory herunterladen
+    if (!st.repo) {
+      if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) return fail('clone', M('iDirBusy'));
+      fs.mkdirSync(path.dirname(dir), { recursive: true });
+      const c = await stepRun('clone', M('iClone'), 'git', ['clone', srcUrl || REPO_URL, dir]);
+      if (c !== 0) return fail('clone', M('iFailClone'));
+    }
+    done('clone', true);
+    // 5) LQID-Anpassungen (Maus, Mausrad, Ducken, Fahrmodus, Vollbild-Maus)
+    send('inst:step', { id: 'patch', state: 'run' });
+    if (!(await ensureLqid(dir, 'inst:log'))) send('inst:log', `✗ ${M('iPatchFail')}`);
+    done('patch', true);
+    // 6) NVIDIA-Dateien (DLSS / Frame Generation)
+    st = await instState(dir);
+    if (!st.dlss) {
+      const c = await stepRun('dlss', M('iDlss'), 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'scripts', 'get-nvidia-sdks.ps1')], dir);
+      if (c !== 0) send('inst:log', `✗ ${M('iDlssFail')}`);
+      done('dlss', c === 0);
+    } else done('dlss', true);
+    // 7) Bauen
+    const b = await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory'], dir);
+    if (b !== 0) return fail('build', M('fail'));
+    done('build', true);
+    updating = false;
+    return { ok: true, msg: M('iDone') };
+  } catch (e) {
+    updating = false;
+    send('inst:log', String(e));
+    return { ok: false, msg: String(e) };
+  }
+});
+
+ipcMain.handle('victory:build', async (_e, repo) => {
+  if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  updating = true;
+  await ensureLqid(repo, 'upd:log');
+  send('upd:log', `▸ ${M('build')}`);
+  const code = await new Promise((resolve) => {
+    const p = spawn('cargo', ['build', '--release', '--locked', '-p', 'victory'], { cwd: repo, env: toolEnv(), windowsHide: true });
+    pipeLines(p.stdout, 'upd:log'); pipeLines(p.stderr, 'upd:log');
+    p.on('error', (e) => { send('upd:log', String(e)); resolve(1); });
+    p.on('exit', (c) => resolve(c ?? 1));
+  });
+  updating = false;
+  return { ok: code === 0, msg: code === 0 ? M('built') : M('fail') };
+});
+
+// ------------------------------------------------------------ Frühere Versionen (zurück zu einem alten Stand)
+// Aus Gits eigenem Verlauf (reflog): jeder Stand, auf dem Victory hier schon war, mit dem Zeitpunkt, ab dem er lief.
+ipcMain.handle('upd:history', async (_e, repo) => {
+  const cur = (await git(repo, ['rev-parse', 'HEAD'])).out.trim();
+  const r = await git(repo, ['reflog', '-n', '80', '--date=iso-strict', '--format=%H%x1f%h%x1f%gd%x1f%cI%x1f%s']);
+  if (r.code !== 0) return [];
+  const seen = new Set([cur]);
+  const out = [];
+  for (const line of r.out.split(/\r?\n/)) {
+    const [full, hash, gd, date, subject] = line.split('\x1f');
+    if (!full || seen.has(full)) continue;
+    seen.add(full);
+    // Nur ältere Stände (Vorgänger des aktuellen) – nach einem Zurück nicht wieder „vorwärts“.
+    if ((await git(repo, ['merge-base', '--is-ancestor', full, cur])).code !== 0) continue;
+    const since = (gd || '').match(/\{(.+)\}/)?.[1] || '';
+    out.push({ full, hash, since, date, subject });
+    if (out.length >= 8) break;
+  }
+  return out;
+});
+ipcMain.handle('upd:rollback', async (_e, { repo, full }) => {
+  if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  if (!/^[0-9a-f]{40}$/.test(full || '')) return { ok: false, msg: M('rbFail') };
+  updating = true;
+  try {
+    const d = await git(repo, ['diff', '--binary']);
+    if (d.code === 0 && d.out.trim()) { fs.writeFileSync(path.join(repo, 'lqid-local.patch'), d.out + '\n'); send('upd:log', `▸ ${M('rbSave')}`); }
+    await git(repo, ['checkout', '--', '.']);
+    const short = full.slice(0, 7);
+    send('upd:log', `▸ ${M('rbGo', { h: short })}`);
+    const r = await git(repo, ['reset', '--hard', full]);
+    if (r.code !== 0) { send('upd:log', r.out); return { ok: false, msg: M('rbFail') }; }
+    await ensureLqid(repo, 'upd:log');
+    send('upd:log', `▸ ${M('build')}`);
+    const code = await cargoBuild(repo, 'upd:log');
+    return code === 0 ? { ok: true, msg: M('rbDone', { h: short }) } : { ok: false, msg: M('fail') };
+  } finally { updating = false; }
+});
+ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
+  if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  updating = true;
+  const step = (label, cmd, args) => new Promise((resolve) => {
+    send('upd:log', `▸ ${label}`);
+    const p = spawn(cmd, args, { cwd: repo, windowsHide: true });
+    pipeLines(p.stdout, 'upd:log'); pipeLines(p.stderr, 'upd:log');
+    p.on('error', (e) => { send('upd:log', String(e)); resolve(1); });
+    p.on('exit', (c) => resolve(c ?? 1));
+  });
+  // Eigene Änderungen sichern, Update holen, dann die passenden LQID-Anpassungen einspielen.
+  // Passen sie nicht zum neuen Stand, wird das Update zurückgenommen (sonst ginge die Maus nicht mehr).
+  const prev = (await git(repo, ['rev-parse', 'HEAD'])).out.trim();
+  const patch = path.join(repo, 'lqid-local.patch');
+  const diff = await git(repo, ['diff', '--binary']);
+  const hasLocal = diff.code === 0 && diff.out.trim().length > 0;
+  const hadLqid = lqidIn(repo, true);
+  if (hasLocal) {
+    fs.writeFileSync(patch, diff.out + '\n');
+    send('upd:log', `▸ ${M('saveLocal')}`);
+    await git(repo, ['checkout', '--', '.']);
+  }
+  let code;
+  if (source) {
+    code = (await useSource(repo, source)) ? 0 : 1;
+    if (code === 0) code = ff
+      ? await step(M('dl'), 'git', ['merge', '--ff-only', `lqid-src/${source.branch}`])
+      : await step(M('switch'), 'git', ['reset', '--hard', `lqid-src/${source.branch}`]);
+  } else code = await step(M('dl'), 'git', ['pull', '--ff-only', 'origin', branch]);
+  let lqid = await ensureLqid(repo, 'upd:log');
+  if (!lqid && hasLocal && (await git(repo, ['apply', '--check', '--whitespace=nowarn', patch])).code === 0) {
+    await git(repo, ['apply', '--whitespace=nowarn', patch]);
+    lqid = lqidIn(repo);
+  }
+  // Hat Victory die offizielle Maus+Tastatur, geht die Maus auch ohne LQID-Extras: Update dann behalten
+  // (nur Fahrmodus, Mausrad und Anzeige fehlen, bis der Launcher passende Extras mitbringt).
+  const officialMouse = fs.existsSync(path.join(repo, 'crates', 'victory-hle', 'src', 'modules', 'mnk.rs'));
+  if (!lqid && officialMouse) send('upd:log', `! ${M('lqidSkip')}`);
+  if (!lqid && hadLqid && prev && !officialMouse) {
+    // zurück auf den alten Stand samt eigener Änderungen
+    await git(repo, ['checkout', '--', '.']);
+    await git(repo, ['reset', '--hard', prev]);
+    if (hasLocal) await git(repo, ['apply', '--whitespace=nowarn', patch]);
+    send('upd:log', `✗ ${M('lqidBack')}`);
+    updating = false;
+    return { ok: false, msg: M('lqidBack'), undone: true };
+  }
+  if (code === 0) code = await step(M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory']);
+  updating = false;
+  return { ok: code === 0, msg: code === 0 ? M('done') : M('fail') };
+});

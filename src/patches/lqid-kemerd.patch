@@ -1,0 +1,414 @@
+diff --git a/crates/victory-gpu/src/host/menu.rs b/crates/victory-gpu/src/host/menu.rs
+index 646c576..55c5a79 100644
+--- a/crates/victory-gpu/src/host/menu.rs
++++ b/crates/victory-gpu/src/host/menu.rs
+@@ -237,20 +237,22 @@ fn fps_line_on() -> &'static AtomicBool {
+ /// That line: the frames rendered a second and, while frame generation shows more, those shown.
+ /// It also carries the loading lines (`crate::loading`).
+ fn fps_line() -> Option<String> {
+-    if !fps_line_on().load(Ordering::Relaxed) {
+-        return None;
+-    }
+     // The stats panel has that corner (F3), and says the same.
+     if super::panel::shown().load(Ordering::Relaxed) {
+         return None;
+     }
++    // LQID: the keyboard's driving mode, also while the frame rate is not shown.
++    let mode = if crate::LQID_DRIVING.load(Ordering::Relaxed) { "FAHREN (G)" } else { "LAUFEN (G)" };
++    if !fps_line_on().load(Ordering::Relaxed) {
++        return Some(mode.to_owned());
++    }
+     let fps = f64::from(super::METER_FPS_TENTHS.load(Ordering::Relaxed)) / 10.0;
+     if fps <= 0.0 {
+-        return None;
++        return Some(mode.to_owned());
+     }
+     let mut line = match crate::streamline::shown_per_frame() {
+-        1 => format!("FPS: {fps:.1}"),
+-        per => format!("FPS: {fps:.1}  FG: {:.1}", fps * f64::from(per)),
++        1 => format!("FPS: {fps:.1}  {mode}"),
++        per => format!("FPS: {fps:.1}  FG: {:.1}  {mode}", fps * f64::from(per)),
+     };
+     // a second line under it while host pipelines are still being made:
+     // draws that need one are dropped until it is, so a dark or patchy
+diff --git a/crates/victory-gpu/src/lib.rs b/crates/victory-gpu/src/lib.rs
+index e4800ce..51b5521 100644
+--- a/crates/victory-gpu/src/lib.rs
++++ b/crates/victory-gpu/src/lib.rs
+@@ -52,6 +52,9 @@ mod host;
+ pub static SETTINGS_MENU_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ /// The keys of the keyboard's stand-in gamepad, which the F1 menu changes.
+ pub mod keybinds;
++
++/// LQID: the keyboard's driving mode (`victory-hle` gameinput sets it), shown on the FPS line.
++pub static LQID_DRIVING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ #[cfg(windows)]
+ mod indirect;
+ #[cfg(windows)]
+diff --git a/crates/victory-hle/src/modules/gameinput.rs b/crates/victory-hle/src/modules/gameinput.rs
+index 1a69460..cd6058f 100644
+--- a/crates/victory-hle/src/modules/gameinput.rs
++++ b/crates/victory-hle/src/modules/gameinput.rs
+@@ -79,7 +79,7 @@ const DEVICES: usize = PADS + 3;
+ 
+ /// Readings kept per device for next/previous lookups.
+ const HISTORY: usize = 256;
+-const POLL: Duration = Duration::from_millis(8);
++const POLL: Duration = Duration::from_millis(4); // LQID: 8 → 4 ms for a smoother mouse
+ 
+ /// The keyboard's stand-in gamepad as it starts (virtual key, button); README
+ /// lists it. The pad itself goes by `victory_gpu::keybinds` (the F1 menu can
+@@ -192,6 +192,62 @@ const BOUND_BUTTONS: [(usize, u32); 14] = [
+ 
+ /// The stand-in pad for the keys held: each control's key as the F1 menu
+ /// has it now (read at every poll, so a change there shows at once).
++
++/// LQID: driving with the keyboard. On a pad the triggers drive (right: gas,
++/// left: brake and reverse); in driving mode W and S press them instead of
++/// pushing the left stick. `VICTORY_DRIVE_KEY` (a letter, `G` by default)
++/// switches the mode; with `VICTORY_DRIVE_AUTO=1` (off by default: a Y that enters
++/// no vehicle left the mode the wrong way round) the pad's Y
++/// (enter and leave a vehicle; the Y key) switches it too.
++#[derive(Default)]
++struct Drive {
++    on: bool,
++    toggle_was: bool,
++    y_was: bool,
++}
++
++fn drive_key() -> u8 {
++    static K: LazyLock<u8> = LazyLock::new(|| {
++        std::env::var("VICTORY_DRIVE_KEY").ok().and_then(|v| v.trim().bytes().next()).map(|b| b.to_ascii_uppercase()).filter(u8::is_ascii_uppercase).unwrap_or(b'G')
++    });
++    *K
++}
++
++fn drive_auto() -> bool {
++    static A: LazyLock<bool> = LazyLock::new(|| std::env::var_os("VICTORY_DRIVE_AUTO").is_some_and(|v| v == "1"));
++    *A
++}
++
++impl Drive {
++    fn update(&mut self, keys: &[KeyState]) {
++        let held = |vk: u8| keys.iter().any(|k| k.virtual_key == vk);
++        let toggle = held(drive_key());
++        let y = held(b'Y') || held(b'F');
++        if toggle && !self.toggle_was {
++            self.on = !self.on;
++            tracing::info!(driving = self.on, "LQID drive mode (toggle key)");
++        }
++        if drive_auto() && y && !self.y_was {
++            self.on = !self.on;
++            tracing::info!(driving = self.on, "LQID drive mode (Y: enter/leave)");
++        }
++        self.toggle_was = toggle;
++        self.y_was = y;
++        victory_gpu::LQID_DRIVING.store(self.on, std::sync::atomic::Ordering::Relaxed);
++    }
++}
++
++fn fallback_driving(keys: &[KeyState], driving: bool) -> PadState {
++    let mut pad = fallback(keys);
++    if driving {
++        let on = |vk: u8| keys.iter().any(|k| k.virtual_key == vk);
++        if on(b'W') { pad.right_trigger = 1.0; }
++        if on(b'S') { pad.left_trigger = 1.0; }
++        pad.left_y = 0.0;
++    }
++    pad
++}
++
+ fn fallback(keys: &[KeyState]) -> PadState {
+     // 1 while the control's key is held
+     let on = |control: usize| {
+@@ -202,11 +258,29 @@ fn fallback(keys: &[KeyState]) -> PadState {
+             0.0
+         }
+     };
++    // LQID: Ctrl crouches (left stick click), Shift sprints, Space jumps, and F (the left stick click's key
++    // while it is not changed in F1) is the action key (Y) as on PC.
++    let held = |vk: u8| keys.iter().any(|k| k.virtual_key == vk);
++    let f_is_action = victory_gpu::keybinds::key(bind::LEFT_STICK) == b'F' && held(b'F');
++    let mut buttons = BOUND_BUTTONS
++        .iter()
++        .filter(|(control, _)| on(*control) != 0.0)
++        .fold(0, |all, (_, bit)| all | bit);
++    if f_is_action {
++        buttons = (buttons & !LEFT_STICK) | Y;
++    }
++    if held(0xA2) || held(0xA3) {
++        buttons |= LEFT_STICK;
++    }
++    // LQID: Shift sprints (A), Space jumps (X), as on PC.
++    if held(0xA0) || held(0xA1) {
++        buttons |= A;
++    }
++    if held(0x20) {
++        buttons |= X;
++    }
+     PadState {
+-        buttons: BOUND_BUTTONS
+-            .iter()
+-            .filter(|(control, _)| on(*control) != 0.0)
+-            .fold(0, |all, (_, bit)| all | bit),
++        buttons,
+         left_trigger: on(bind::LEFT_TRIGGER),
+         right_trigger: on(bind::RIGHT_TRIGGER),
+         left_x: on(bind::LEFT_STICK_RIGHT) - on(bind::LEFT_STICK_LEFT),
+@@ -427,6 +501,10 @@ struct Slot {
+ }
+ 
+ struct State {
++    /// The mouse as the stand-in pad's right stick and triggers (`mouse_stick`).
++    mouse_stick: MouseStick,
++    /// Keyboard driving mode (`Drive`).
++    drive: Drive,
+     slots: [Slot; DEVICES],
+     callbacks: Vec<Registration>,
+     /// Asynchronous enumerations, delivered by the next poll.
+@@ -476,6 +554,8 @@ impl Hub {
+             source: Mutex::new(source),
+             one_pad,
+             state: Mutex::new(State {
++                mouse_stick: MouseStick::default(),
++                drive: Drive::default(),
+                 slots: Default::default(),
+                 callbacks: Vec::new(),
+                 pending: Vec::new(),
+@@ -556,6 +636,147 @@ impl Hub {
+     }
+ }
+ 
++/// LQID: the captured mouse drives the stand-in pad, for titles that read no
++/// mouse of their own (GTA VI's console build registers only pads and the
++/// keyboard). Mouse speed becomes the right stick (camera), the left button
++/// the right trigger, the right button the left trigger, the middle button
++/// the right stick's click. Only while `VICTORY_MOUSE_CAPTURE` captures the
++/// mouse; `VICTORY_MOUSE_STICK=0` turns it off,
++/// `VICTORY_MOUSE_STICK_SENS` scales it (1 by default) and
++/// `VICTORY_MOUSE_INVERT_Y=1` inverts the vertical axis.
++#[derive(Default)]
++struct MouseStick {
++    /// Recent positions and times: speed is measured over `mouse_window_us`, not one poll.
++    hist: VecDeque<(i64, i64, u64)>,
++    /// The stick as last given, smoothed.
++    x: f32,
++    y: f32,
++    /// Mouse wheel: the position last seen, notches still to send, and the pulse running.
++    wheel: Option<i64>,
++    notches: i32,
++    pulse: u32,
++    pulse_until: u64,
++    gap_until: u64,
++}
++
++fn env_f32(name: &str, default: f32, lo: f32, hi: f32) -> f32 {
++    std::env::var(name).ok().and_then(|v| v.trim().parse::<f32>().ok()).map_or(default, |v| v.clamp(lo, hi))
++}
++
++fn mouse_stick_on() -> bool {
++    static ON: LazyLock<bool> = LazyLock::new(|| std::env::var_os("VICTORY_MOUSE_STICK").is_none_or(|v| v != "0"));
++    *ON
++}
++
++fn mouse_stick_sens() -> f32 {
++    static SENS: LazyLock<f32> = LazyLock::new(|| env_f32("VICTORY_MOUSE_STICK_SENS", 1.0, 0.1, 10.0));
++    *SENS
++}
++
++/// The stick's dead zone in the title: a pushed stick starts just past it
++/// (`VICTORY_MOUSE_DEADZONE`, 0.18 by default), so slow mouse moves are not lost.
++fn mouse_deadzone() -> f32 {
++    static DZ: LazyLock<f32> = LazyLock::new(|| env_f32("VICTORY_MOUSE_DEADZONE", 0.18, 0.0, 0.5));
++    *DZ
++}
++
++fn mouse_invert_y() -> bool {
++    static INV: LazyLock<bool> = LazyLock::new(|| std::env::var_os("VICTORY_MOUSE_INVERT_Y").is_some_and(|v| v == "1"));
++    *INV
++}
++
++/// The pad buttons a wheel notch up and down press (`VICTORY_MOUSE_WHEEL`):
++/// `dpad-lr` (default), `dpad-ud`, `shoulders` or `off`.
++fn mouse_wheel_buttons() -> Option<(u32, u32)> {
++    static W: LazyLock<Option<(u32, u32)>> = LazyLock::new(|| match std::env::var("VICTORY_MOUSE_WHEEL").unwrap_or_default().trim() {
++        "off" => None,
++        "dpad-ud" => Some((UP, DOWN)),
++        "shoulders" => Some((RIGHT_SHOULDER, LEFT_SHOULDER)),
++        _ => Some((RIGHT, LEFT)),
++    });
++    *W
++}
++
++/// Mouse speed (pixels a second) that pushes the stick all the way, at sensitivity 1.
++const MOUSE_FULL_SPEED: f32 = 2000.0;
++/// The time speed is measured over (`VICTORY_MOUSE_SMOOTH`, milliseconds, 20 by default).
++fn mouse_window_us() -> u64 {
++    static W: LazyLock<u64> = LazyLock::new(|| (env_f32("VICTORY_MOUSE_SMOOTH", 20.0, 6.0, 80.0) * 1000.0) as u64);
++    *W
++}
++/// One wheel notch: a press this long, then a gap.
++const WHEEL_PRESS_US: u64 = 70_000;
++const WHEEL_GAP_US: u64 = 50_000;
++
++impl MouseStick {
++    /// The pad the mouse stands for now; `None` without a captured mouse.
++    fn pad(&mut self, mouse: Option<&MouseState>, now: u64) -> Option<PadState> {
++        let Some(m) = mouse.filter(|_| mouse_stick_on()) else {
++            *self = MouseStick::default();
++            return None;
++        };
++        // Speed over the last `mouse_window_us`: steady even when one poll sees few counts.
++        self.hist.push_back((m.position_x, m.position_y, now));
++        while self.hist.len() > 2 && self.hist.get(1).is_some_and(|&(_, _, t)| now.saturating_sub(t) >= mouse_window_us()) {
++            self.hist.pop_front();
++        }
++        let (mut tx, mut ty) = (0.0f32, 0.0f32);
++        if let (Some(&(x0, y0, t0)), true) = (self.hist.front(), self.hist.len() > 1) {
++            let dt = (now.saturating_sub(t0) as f32 / 1e6).max(0.002);
++            let full = MOUSE_FULL_SPEED / mouse_stick_sens();
++            tx = (m.position_x - x0) as f32 / dt / full;
++            ty = -(m.position_y - y0) as f32 / dt / full;
++            if mouse_invert_y() {
++                ty = -ty;
++            }
++        }
++        // Gentle smoothing, then a curve that is finer when slow, and the dead zone skipped.
++        // The window already smooths; a light touch on top, lighter for a short window.
++        let keep = (mouse_window_us() as f32 / 1e6 * 6.0).clamp(0.05, 0.5);
++        self.x = self.x * keep + tx * (1.0 - keep);
++        self.y = self.y * keep + ty * (1.0 - keep);
++        let shape = |v: f32| {
++            let a = v.abs();
++            if a < 0.004 {
++                return 0.0;
++            }
++            let dz = mouse_deadzone();
++            (dz + (1.0 - dz) * a.min(1.0).powf(0.8)).copysign(v)
++        };
++        let pressed = |bit: u32| m.buttons & bit != 0;
++        let mut buttons = 0;
++        if pressed(0b100) { buttons |= RIGHT_STICK; }
++        if pressed(0b1000) { buttons |= LEFT_SHOULDER; } // back side button
++        if pressed(0b1_0000) { buttons |= RIGHT_SHOULDER; } // front side button
++        // Mouse wheel: each notch one short press, in turn.
++        if let Some((up, down)) = mouse_wheel_buttons() {
++            let last = *self.wheel.get_or_insert(m.wheel_y);
++            let steps = (m.wheel_y - last) / 120;
++            if steps != 0 {
++                self.notches = (self.notches + steps as i32).clamp(-6, 6);
++                self.wheel = Some(last + steps * 120);
++            }
++            if now < self.pulse_until {
++                buttons |= self.pulse;
++            } else if now >= self.gap_until && self.notches != 0 {
++                self.pulse = if self.notches > 0 { up } else { down };
++                self.notches -= self.notches.signum();
++                self.pulse_until = now + WHEEL_PRESS_US;
++                self.gap_until = self.pulse_until + WHEEL_GAP_US;
++                buttons |= self.pulse;
++            }
++        }
++        Some(PadState {
++            buttons,
++            left_trigger: if pressed(0b10) { 1.0 } else { 0.0 },
++            right_trigger: if pressed(0b1) { 1.0 } else { 0.0 },
++            right_x: shape(self.x),
++            right_y: shape(self.y),
++            ..Default::default()
++        })
++    }
++}
++
+ impl State {
+     fn poll(
+         &mut self,
+@@ -567,9 +788,24 @@ impl State {
+     ) -> Vec<Event> {
+         let now = now();
+         let mut events = std::mem::take(&mut self.pending);
++        let mouse_pad = self.mouse_stick.pad(mouse.as_ref(), now);
++        self.drive.update(&keys);
++        let driving = self.drive.on;
++        // While driving the triggers are gas and brake: W and S press them, the mouse buttons do not.
++        let mouse_pad = mouse_pad.map(|mut m| {
++            if driving {
++                m.left_trigger = 0.0;
++                m.right_trigger = 0.0;
++            }
++            m
++        });
++        let stand_in = |keys: &[KeyState]| match mouse_pad {
++            Some(m) => merged(fallback_driving(keys, driving), m),
++            None => fallback_driving(keys, driving),
++        };
+         self.update(devices, MOUSE, mouse.map(Value::Mouse), now, &mut events);
+         if one_pad {
+-            let pad = pads.into_iter().flatten().fold(fallback(&keys), merged);
++            let pad = pads.into_iter().flatten().fold(stand_in(&keys), merged);
+             self.update(devices, FALLBACK, Some(Value::Pad(pad)), now, &mut events);
+             self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
+             return events;
+@@ -578,7 +814,7 @@ impl State {
+         for (slot, pad) in pads.into_iter().enumerate() {
+             self.update(devices, slot, pad.map(Value::Pad), now, &mut events);
+         }
+-        let fallback = (!any_pad).then(|| Value::Pad(fallback(&keys)));
++        let fallback = (!any_pad).then(|| Value::Pad(stand_in(&keys)));
+         self.update(devices, FALLBACK, fallback, now, &mut events);
+         self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
+         events
+@@ -1316,6 +1552,10 @@ mod host {
+                     // SAFETY: virtual-key state query.
+                     .fold(0, |bits, (i, vk)| bits | ((unsafe { GetAsyncKeyState(vk) } < 0) as u32) << i)
+             };
++            let wheel = crate::modules::lifecycle::take_wheel();
++            if !menu_open {
++                self.mouse.wheel_y += i64::from(wheel);
++            }
+             Some(super::apply_mouse_sample(&mut self.mouse, delta, buttons, menu_open))
+         }
+         fn pad(&mut self, slot: usize) -> Option<PadState> {
+diff --git a/crates/victory-hle/src/modules/lifecycle.rs b/crates/victory-hle/src/modules/lifecycle.rs
+index 48cb4ee..6bd5348 100644
+--- a/crates/victory-hle/src/modules/lifecycle.rs
++++ b/crates/victory-hle/src/modules/lifecycle.rs
+@@ -155,7 +155,10 @@ fn capture_mouse(hwnd: HWND, active: bool) {
+     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
+     // SAFETY: runs on the window thread; local geometry, balanced cursor count.
+     unsafe {
+-        if active && !wm::GetParent(hwnd).is_null() { return; }
++        // LQID: a child window by its style. `GetParent` also returns the owner of a popup,
++        // and the borderless fullscreen (`fullscreen`) makes the title's window a popup:
++        // the mouse was then never captured in fullscreen.
++        if active && (wm::GetWindowLongW(hwnd, wm::GWL_STYLE) as u32) & wm::WS_CHILD != 0 { return; }
+         let active = active && wm::GetForegroundWindow() == hwnd && wm::IsIconic(hwnd) == 0;
+         if !active {
+             if state.window == hwnd as usize {
+@@ -183,6 +186,14 @@ fn capture_mouse(hwnd: HWND, active: bool) {
+     }
+ }
+ 
++/// LQID: wheel turns seen by the title's window since the last `take_wheel`
++/// (in WHEEL_DELTA units, 120 a notch; up positive), while the mouse is captured.
++static WHEEL: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
++
++pub(super) fn take_wheel() -> i32 {
++    WHEEL.swap(0, std::sync::atomic::Ordering::Relaxed)
++}
++
+ pub(super) fn captured_mouse_delta() -> Option<(i64, i64)> {
+     if !enabled("VICTORY_MOUSE_CAPTURE") { return None; }
+     let mut state = MOUSE_CAPTURE.lock().unwrap_or_else(|e| e.into_inner());
+@@ -364,6 +375,11 @@ extern "system" fn window_proc(
+     if message == wm::WM_SETFOCUS {
+         english_input();
+     }
++    // LQID: the wheel, for the stand-in pad (`gameinput::MouseStick`).
++    if message == 0x020A && enabled("VICTORY_MOUSE_CAPTURE") {
++        let delta = i32::from(((wparam >> 16) & 0xFFFF) as u16 as i16);
++        WHEEL.fetch_add(delta, std::sync::atomic::Ordering::Relaxed);
++    }
+     match message {
+         wm::WM_KILLFOCUS | wm::WM_NCDESTROY => capture_mouse(hwnd, false),
+         wm::WM_ACTIVATE => capture_mouse(hwnd, wparam & 0xffff != wm::WA_INACTIVE as usize),
