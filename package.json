@@ -5,6 +5,38 @@
   "description": "Launcher for VIctory-NVIDIA: play, settings, updates, install",
   "author": "Lqid",
   "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "de.lqid.vilauncher",
+    "productName": "LQID VI Launcher",
+    "files": [
+      "src/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "LQID-VI-Launcher.exe"
+    }
+  },
   "license": "GPL-3.0-only",
   "launcherRepo": "xLqid/lqid-vi-launcher",
   "homepage": "https://github.com/xLqid/lqid-vi-launcher",
@@ -13,3 +45,4 @@
     "url": "https://github.com/xLqid/lqid-vi-launcher.git"
   }
 }
+
