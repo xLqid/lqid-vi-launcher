@@ -1,11 +1,13 @@
 # Builds LQID-VI-Launcher.exe on Windows and publishes it as a GitHub release
-# whenever a version tag (v1.2.3) is pushed. The launcher's self-update reads
-# the latest release, so a new tag is all a new version needs.
+# whenever the version in package.json changes on main (the release and its
+# tag v<version> are made here). The launcher's self-update reads the latest
+# release, so raising the version is all a new launcher version needs.
 name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json', 'RELEASE_NOTES.md', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -17,36 +19,37 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-
-      - name: Check that the tag matches package.json
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: |
-          v=$(node -p "require('./package.json').version")
-          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} but package.json says $v"; exit 1; }
-
-      - run: npm ci
-
-      - name: Build portable exe
-        run: npx electron-builder --win portable --x64 --publish never
-
-      - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Version and whether it is out already
+        id: v
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="RELEASE_NOTES.md"
-          [ -f "$notes" ] || echo "LQID VI Launcher ${GITHUB_REF_NAME}" > "$notes"
-          gh release create "${GITHUB_REF_NAME}" dist/LQID-VI-Launcher.exe \
-            --title "LQID VI Launcher ${GITHUB_REF_NAME#v}" --notes-file "$notes"
+          v=$(node -p "require('./package.json').version")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; echo "v$v is out already"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/upload-artifact@v4
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+      - uses: actions/setup-node@v4
+        if: steps.v.outputs.new == 'true'
         with:
-          name: LQID-VI-Launcher
-          path: dist/LQID-VI-Launcher.exe
+          node-version: 22
+          cache: npm
+
+      - if: steps.v.outputs.new == 'true'
+        run: npm ci
+
+      - name: Build portable exe
+        if: steps.v.outputs.new == 'true'
+        run: npx electron-builder --win portable --x64 --publish never
+
+      - name: Publish release
+        if: steps.v.outputs.new == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          notes="RELEASE_NOTES.md"
+          [ -f "$notes" ] || echo "LQID VI Launcher $v" > "$notes"
+          gh release create "v$v" dist/LQID-VI-Launcher.exe --target "$GITHUB_SHA" \
+            --title "LQID VI Launcher $v" --notes-file "$notes"
