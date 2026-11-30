@@ -1,8 +1,6 @@
-**LQID VI Launcher 1.1.1**
+**LQID VI Launcher 1.1.2**
 
-- Fix: Victory patches are applied with the right line endings again (the Windows build of 1.1.0 could not apply them).
-
-Download `LQID-VI-Launcher.exe` below – or let the launcher update itself.
+- New switch under Settings → Advanced: **Hardware ray tracing (trial)** – Victory's new DXR ray tracing on the card's RT cores (`VICTORY_HW_RT`). It and the old shader ray tracing switch each other off.
 
 ---
-Fix: Victory-Anpassungen werden wieder korrekt eingespielt (in 1.1.0 vom Windows-Build ging das nicht).
+Neu unter Einstellungen → Erweitert: **Hardware-Raytracing (Test)** – Victorys neues Raytracing auf den RT-Kernen der Karte. Es und das alte Shader-Raytracing schalten sich gegenseitig aus.

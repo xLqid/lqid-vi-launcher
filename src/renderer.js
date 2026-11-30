@@ -145,10 +145,15 @@ function syncSettings() {
   $('#tFps').textContent = fps === '1000' ? t('tile.none') : fps;
   $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, dlss === 'off' ? t('hero.noDlss') : `DLSS ${optLabel('VICTORY_MENU_DLSS', dlss)}`, fg ? t('hero.fg', { x: optLabel('VICTORY_MENU_FRAMEGEN', fgX) }) : null].filter(Boolean).join('  ·  ');
 }
+// Schalter, die sich gegenseitig ausschließen: einer an → der andere aus.
+const EXCLUSIVE = { VICTORY_HW_RT: 'VICTORY_BVH_BUILDER', VICTORY_BVH_BUILDER: 'VICTORY_HW_RT' };
 async function setMenu(v, value) {
-  menu[v] = value;
+  const write = { [v]: value };
+  const other = EXCLUSIVE[v];
+  if (other && value === '1' && menu[other] === '1') { write[other] = ''; toast(t('set.exclusive'), 'ok'); }
+  Object.assign(menu, write);
   syncSettings();
-  await window.vi.menu.write(cfg.victoryDir, { [v]: value });
+  await window.vi.menu.write(cfg.victoryDir, write);
   toast(t('set.saved'), 'ok');
 }
 async function loadMenu() {
