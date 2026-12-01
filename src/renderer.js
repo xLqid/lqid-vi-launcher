@@ -474,16 +474,23 @@ function renderPre() {
 }
 function parsePreload(line) {
   let m;
-  if (/Preloading shaders|Precompiling shaders|Preloading all known pipelines/.test(line)) { Object.assign(pre, { active: true, finished: false, t0: Date.now() }); preStep(1); return renderPre(); }
+  if (/Preloading shaders|Precompiling shaders|Preloading all known pipelines/.test(line)) {
+    if (pre.active && !pre.finished && /Precompiling shaders/.test(line)) return;   // Mandys eigenes Vorkompilieren direkt nach „Alles“: weiterlaufen lassen
+    Object.assign(pre, { active: true, finished: false, t0: Date.now() }); preStep(1); return renderPre(); }
   if (!pre.active) return;
   if ((m = line.match(/(\d+) shaders in the cache, (\d+) do not translate/))) { cfg.shaderTotal = +m[1] + +m[2]; save(); pre.done = pre.total = +m[1]; }
   else if ((m = line.match(/(\d+) shaders in the cache, [\d.]+ s/))) { pre.done = +m[1]; if (pre.total && pre.done > pre.total) pre.total = 0; }
   else if ((m = line.match(/pipelines known, \d+ made before.*?(\d+) to make/))) preStep(2, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+), [\d.]+ s\s*$/))) { if (pre.step !== 2) preStep(2, +m[2]); pre.done = +m[1]; pre.total = +m[2]; }
-  else if (/\d+ made in [\d.]+ s/.test(line) && pre.step === 2) pre.done = pre.total;
+  else if (/\d+ made in [\d.]+ s/.test(line) && pre.step === 2 && !(PROJECT !== 'victory' && pre.total === 0)) pre.done = pre.total;
   else if ((m = line.match(/into the pipeline library: (\d+) pipelines/))) preStep(3, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+) in the library/))) { pre.done = +m[1]; pre.total = +m[2]; }
-  else if (/Shaders preloaded in|The preload stopped|preload did not start/.test(line) || (PROJECT !== 'victory' && (/Preload of all known pipelines done/.test(line) || (pre.step === 2 && /\d+ made in [\d.]+ s/.test(line))))) {
+  // Mandy schreibt den Bibliotheks-Schritt anders: „N pipelines through the pipeline library“, „n of N into …“,
+  // am Ende „n of N in the pipeline library, written in …“ oder „… pipeline library … not written …“.
+  else if ((m = line.match(/(\d+) pipelines through the pipeline library/))) preStep(3, +m[1]);
+  else if ((m = line.match(/(\d+) of (\d+) into the pipeline library/))) { if (pre.step !== 3) preStep(3, +m[2]); pre.done = +m[1]; pre.total = +m[2]; }
+  else if (/in the pipeline library, written in|pipeline library (?:is|was) not written/.test(line)) { pre.finished = true; renderPre(); setTimeout(() => { if (pre.finished) { pre.active = false; renderPre(); } }, 6000); return; }
+  else if (/Shaders preloaded in|The preload stopped|preload did not start/.test(line) || (PROJECT !== 'victory' && (/Preload of all known pipelines done/.test(line) || (pre.step === 2 && pre.total === 0 && /\d+ made in [\d.]+ s/.test(line))))) {
     if (/Shaders preloaded in/.test(line) && pendingFp) { cfg.lastPreload = { ...pendingFp, v: 2 }; delete cfg.preloadDismissed; save(); pendingFp = null; }
     pre.finished = true; renderPre();
     setTimeout(() => { pre.active = false; renderPre(); }, 6000);
