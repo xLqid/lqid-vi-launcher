@@ -58,6 +58,7 @@ function setLang(lang, persist = true) {
   if (pre.active) renderPre();
   if (typeof renderInst === 'function' && $('#isteps')) renderInst();
   if ($('#srcs')) renderSources();
+  if (typeof refreshMandy === 'function' && cfg.victoryDir) refreshMandy();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -249,23 +250,23 @@ function renderSources() {
   };
   row('auto', esc(t('src.auto')), esc(t('src.autoH')), '', null, false);
   for (const s of cfg.sources || []) {
-    const tags = [s.original ? `<span class="tag orig">${t('src.orig')}</span>` : `<span class="tag">${t('src.fork')}</span>`,
+    const tags = [s.original ? `<span class="tag orig">${t('src.orig')}</span>` : s.pinned ? `<span class="tag orig">${t('src.pin')}</span>` : s.successor ? `<span class="tag succ">${t(s.mirror ? 'src.mirror' : 'src.succ')}</span>` : `<span class="tag">${t('src.fork')}</span>`,
       s.best ? `<span class="tag best">${t('src.best')}</span>` : '', s.id === used ? `<span class="tag used">${t('src.used')}</span>` : '',
       s.lqid ? `<span class="tag">${t('src.lqid')}</span>` : '',
-      s.reachable === false ? `<span class="tag down">${t('src.down')}</span>` : ''].join('');
-    const diff = s.original ? '' : s.ahead == null ? t('src.unknown')
+      s.reachable === false ? `<span class="tag down">${t(s.original && s.gone ? 'src.gone' : 'src.down')}</span>` : ''].join('');
+    const diff = s.original ? '' : s.pinned ? t('src.pinMeta', { via: s.via, n: s.copies }) : s.successor ? [t('src.origNew', { n: s.origNew || 0 }), t('src.foreign', { n: s.foreign || 0 })].join(' · ') : s.ahead == null ? t('src.unknown')
       : (s.ahead === 0 && s.behind === 0) ? t('src.same')
       : [s.ahead ? t('src.ahead', { n: s.ahead }) : '', s.behind ? t('src.behind', { n: s.behind }) : ''].filter(Boolean).join(' · ');
     const meta = [s.pushed ? t('src.meta', { ago: ago(s.pushed), stars: s.stars ?? 0 }) : '', diff].filter(Boolean).join(' · ');
     row(s.id, esc(s.id), esc(meta), tags, s.web, s.reachable === false);
   }
-  $('#srcInfo').textContent = cfg.sourcesAt ? (cfg.sourcesApi === false ? t('src.offlineApi') : t('src.when', { ago: ago(new Date(cfg.sourcesAt).toISOString()) })) : '';
+  $('#srcInfo').textContent = cfg.sourcesAt ? (cfg.sourcesApi === false ? t('src.offlineApi') : cfg.sourcesGone ? t('src.goneInfo', { ago: ago(new Date(cfg.sourcesAt).toISOString()) }) : t('src.when', { ago: ago(new Date(cfg.sourcesAt).toISOString()) })) : '';
 }
 async function scanSources() {
   $('#btnScan').disabled = true; $('#srcInfo').textContent = t('src.scanning');
   try {
-    const r = await window.vi.upd.scan(cfg.sources || []);
-    cfg.sources = r.sources; cfg.sourcesAt = r.at; cfg.sourcesApi = r.api; save();
+    const r = await window.vi.upd.scan(cfg.sources || [], cfg.victoryDir);
+    cfg.sources = r.sources; cfg.sourcesAt = r.at; cfg.sourcesApi = r.api; cfg.sourcesGone = !!r.gone; save();
   } catch { /* egal */ }
   $('#btnScan').disabled = false; renderSources();
 }
@@ -384,7 +385,7 @@ async function installUpdate() {
   if (!upd?.ok || upd.behind === 0 || updating) return;
   if (running) return toast(t('msg.closeGame'), 'err');
   if (upd.source && !upd.source.original && cfg.trustedFork !== `${upd.source.id}@${upd.log[0]?.hash || ''}`) {
-    const okFork = await ask({ kicker: t('src.forkKicker'), title: t('src.forkTitle'), text: t('src.forkText', { id: upd.source.id }) + (upd.ff ? '' : t('src.switchText')), list: upd.log, yes: t('src.yes'), no: t('src.no') });
+    const okFork = await ask({ kicker: t('src.forkKicker'), title: t('src.forkTitle'), text: (upd.source.pinned ? t('src.pinText', { hash: upd.source.pin.slice(0, 8), n: upd.source.copies, via: upd.source.via }) : upd.source.successor ? t('src.succText', { id: upd.source.id, orig: upd.source.origNew || 0, foreign: upd.source.foreign || 0 }) : t('src.forkText', { id: upd.source.id })) + (upd.ff ? '' : t('src.switchText')), list: upd.log, yes: t('src.yes'), no: t('src.no') });
     if (!okFork) return;
     cfg.trustedFork = `${upd.source.id}@${upd.log[0]?.hash || ''}`; save();
   }
@@ -586,7 +587,7 @@ $('#btnInstall').onclick = async () => {
   const log = $('#instLog'); log.dataset.fresh = '1';
   appendLog(log, `▸ ${t('inst.uac')}`);
   const best = (cfg.sources || []).find((s) => s.best);
-  const r = await window.vi.inst.run(dir, best?.url);
+  const r = await window.vi.inst.run(dir, best?.url, best?.pin);
   installing = false; updating = false;
   $('#instPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
@@ -620,7 +621,7 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
   renderTitleStatus();
   await refreshSystem();
   renderSources();
-  setTimeout(async () => { if (!cfg.sourcesAt || cfg.scanV !== 2 || Date.now() - cfg.sourcesAt > 12 * 3600e3) { await scanSources(); cfg.scanV = 2; save(); } checkUpdates(); }, 800);
+  setTimeout(async () => { if (!cfg.sourcesAt || cfg.scanV !== 3 || Date.now() - cfg.sourcesAt > 12 * 3600e3) { await scanSources(); cfg.scanV = 3; save(); } checkUpdates(); }, 800);
   setInterval(() => checkUpdates(), 30 * 60 * 1000);
   window.addEventListener('focus', () => { refreshSystem(); loadMenu(); });
 })();
@@ -651,3 +652,34 @@ async function askSelf() {
 window.vi.on('self:progress', (f) => { const el = $('#ssSelf'); el.textContent = t('self.dl', { p: Math.round(f * 100) }); });
 setTimeout(() => checkSelf(), 2500);
 setInterval(() => checkSelf(), 6 * 3600e3);
+
+// ------------------------------------------------------------ Projekt Mandy
+var mandyBusy = false;   // var: setLang kann vorher laufen
+const mandyDir = () => cfg.mandyDir || 'C:\\Dev\\Mandy';
+async function refreshMandy() {
+  $('#inMandy').value = mandyDir();
+  let st = {};
+  try { st = await window.vi.mandy.state(mandyDir()); } catch { /* egal */ }
+  $('#mandyInfo').textContent = st.git ? t('mandy.have', { date: st.date ? fmtDate(st.date) : '–' }) + t(st.built ? 'mandy.built' : 'mandy.notBuilt') : t('mandy.none');
+  $('#btnMandyGet').textContent = t(st.git ? 'mandy.update' : 'mandy.get');
+  $('#btnMandyGet').disabled = mandyBusy;
+  $('#btnMandyBuild').disabled = mandyBusy || !st.git;
+  $('#btnMandyPlay').disabled = mandyBusy || !st.git;
+}
+async function mandyDo(fn) {
+  if (mandyBusy) return;
+  mandyBusy = true; refreshMandy();
+  const log = $('#mandyLog'); log.dataset.fresh = '1';
+  try {
+    const r = await fn();
+    appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
+    toast(r.msg, r.ok ? 'ok' : 'err');
+  } finally { mandyBusy = false; refreshMandy(); }
+}
+$('#inMandy').onchange = (e) => { cfg.mandyDir = e.target.value.trim() || 'C:\\Dev\\Mandy'; save(); refreshMandy(); };
+$('#btnMandyGet').onclick = () => mandyDo(() => window.vi.mandy.get(mandyDir()));
+$('#btnMandyBuild').onclick = () => mandyDo(() => window.vi.mandy.build(mandyDir(), cfg.gameExe));
+$('#btnMandyPlay').onclick = async () => { const r = await window.vi.mandy.play(mandyDir()); toast(r.msg, r.ok ? 'ok' : 'err'); };
+$('#btnMandyWeb').onclick = () => window.vi.upd.open('https://github.com/ProjectLeonida/mandy');
+window.vi.on('mandy:log', (l) => appendLog($('#mandyLog'), l));
+setTimeout(refreshMandy, 1200);

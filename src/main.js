@@ -85,6 +85,18 @@ const MSG = {
   lqidThere: ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) sind drin', 'LQID changes (mouse, crouch, driving) are in'],
   lqidAdd:   ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) einspielen', 'Applying LQID changes (mouse, crouch, driving)'],
   lqidNone:  ['LQID-Anpassungen passen nicht zu diesem Victory-Stand', 'LQID changes do not fit this Victory state'],
+  mUpdate:   ['Mandy wird aktualisiert …', 'Updating Mandy …'],
+  mClone:    ['Mandy wird heruntergeladen …', 'Downloading Mandy …'],
+  mNotEmpty: ['{dir} ist nicht leer – bitte einen leeren Ordner wählen.', '{dir} is not empty – choose an empty folder.'],
+  mGot:      ['Mandy ist auf dem neuesten Stand.', 'Mandy is up to date.'],
+  mGetFail:  ['Mandy konnte nicht geladen werden.', 'Mandy could not be downloaded.'],
+  mMissing:  ['Mandy ist noch nicht heruntergeladen.', 'Mandy is not downloaded yet.'],
+  mPython:   ['Python 3.12 wird installiert …', 'Installing Python 3.12 …'],
+  mNoPython: ['Python 3.12 fehlt – bitte von python.org installieren.', 'Python 3.12 is missing – please install it from python.org.'],
+  mBuild:    ['Mandy baut aus deinem Spiel nach {out} (dauert beim ersten Mal lange) …', 'Mandy builds from your game into {out} (takes long the first time) …'],
+  mBuilt:    ['Mandy ist gebaut.', 'Mandy is built.'],
+  mBuildFail:['Der Mandy-Bau ist abgebrochen – siehe Protokoll.', 'The Mandy build stopped – see the log.'],
+  mOpened:   ['Mandys Launcher wird geöffnet.', 'Opening Mandy\'s launcher.'],
   lqidSkip:  ['Update installiert – die LQID-Extras (Fahrmodus G, Mausrad, FAHREN/LAUFEN) passen noch nicht dazu. Die Maus geht trotzdem (offizielle Steuerung); die Extras kommen mit dem nächsten Launcher-Update.', 'Update installed – the LQID extras (driving mode G, mouse wheel, DRIVE/WALK) do not fit it yet. The mouse still works (official controls); the extras return with the next launcher update.'],
   lqidBack:  ['Update rückgängig gemacht: ohne passende Maus-Anpassungen würde die Maus nicht mehr gehen. Nimm das Original oder warte auf ein Launcher-Update.', 'Update undone: without matching mouse changes the mouse would stop working. Use the original or wait for a launcher update.'],
   iPatchThere:['LQID-Anpassungen sind schon drin', 'LQID changes are already in'],
@@ -457,6 +469,13 @@ const days = (iso) => (Date.now() - new Date(iso)) / 864e5;
 function score(s) {
   if (!s.reachable) return -1e9;
   if (s.original) return 1000;   // das Original bleibt bei „Automatisch“ immer vorn
+  if (s.pinned) return 990;      // letzter Original-Stand, von mehreren Kopien bestätigt
+  if (s.successor) {             // enthält den eigenen Stand vollständig: sicherer Ersatz für das Original
+    let w = 920 + Math.min(s.origNew || 0, 60) - Math.min(s.foreign || 0, 60) + Math.min(s.stars || 0, 10);
+    if (s.mirror) w += 20;
+    const d = s.pushed ? days(s.pushed) : 999;
+    return w + (d < 2 ? 5 : 0);
+  }
   let v = 0;
   v += Math.min(s.ahead || 0, 40);
   v -= (s.behind || 0) * 3;
@@ -467,9 +486,40 @@ function score(s) {
   v += d < 3 ? 12 : d < 14 ? 6 : d < 60 ? 2 : 0;
   return Math.min(v, 900);
 }
-ipcMain.handle('src:scan', async (_e, known) => {
+// Wird das Original gelöscht, sucht der Launcher Nachfolger: Kopien auf GitHub, die den eigenen Stand
+// Commit für Commit enthalten (gleiche Commit-IDs = gleicher Code bis dorthin). Köder-Repos fallen weg.
+const BAIT = /download|reupload|re-upload|how-to|howto|crack|free|setup|installer|exe\b|release[s]?$/i;
+const ORIG_AUTHOR = 'trustno1-coder';
+async function ghSearch(q) {
+  try { return (await gh(`/search/repositories?q=${encodeURIComponent(q)}&sort=updated&per_page=50`)).items || []; } catch { return []; }
+}
+async function pool(items, n, fn) {
+  const q = [...items]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await fn(q.shift()); }));
+}
+// Holt eine Quelle nur in den Git-Speicher (nichts wird ausgecheckt oder ausgeführt) und vergleicht mit dem eigenen Stand.
+async function measure(repo, s, anchor) {
+  const ref = `refs/lqid-cand/${s.id.replace(/[^\w.-]/g, '_')}`;
+  const f = await run('git', ['-C', repo, 'fetch', '--quiet', '--no-tags', s.url, `+${s.branch}:${ref}`], { env: toolEnv(), timeout: 120000 });
+  if (f.code !== 0) { s.reachable = false; return; }
+  s.reachable = true;
+  const n = async (range, extra = []) => parseInt((await git(repo, ['rev-list', '--count', ...extra, range])).out, 10) || 0;
+  s.successor = (await git(repo, ['merge-base', '--is-ancestor', anchor, ref])).code === 0;
+  if ((await git(repo, ['merge-base', anchor, ref])).code === 0) { s.ahead = await n(`${anchor}..${ref}`); s.behind = await n(`${ref}..${anchor}`); }
+  else { s.ahead = null; s.behind = null; }
+  if (s.successor) {
+    s.origNew = await n(`${anchor}..${ref}`, [`--author=${ORIG_AUTHOR}`]);   // neue Commits vom Original-Entwickler
+    s.foreign = s.ahead - s.origNew;                                          // eigene Änderungen des Kopierers
+    s.tip = (await git(repo, ['rev-parse', ref])).out;
+    // Letzter Commit, den der Original-Entwickler selbst eingetragen hat (über dem eigenen Stand).
+    const o = (await git(repo, ['log', '-1', '--format=%H|%cI|%s', `--committer=${ORIG_AUTHOR}`, ref])).out.split('|');
+    if (o[0]) { s.origTip = o[0]; s.origTipDate = o[1]; s.origTipSubject = o.slice(2).join('|'); }
+    s.pushed = s.pushed || (await git(repo, ['log', '-1', '--format=%cI', ref])).out;
+  }
+  await git(repo, ['update-ref', '-d', ref]);
+}
+ipcMain.handle('src:scan', async (_e, known, repo) => {
   const out = [];
-  let api = true;
+  let api = true, gone = false;
   try {
     const orig = await gh(`/repos/${ORIGINAL.owner}/${ORIGINAL.repo}`);
     out.push({ id: orig.full_name, url: orig.clone_url, web: orig.html_url, branch: orig.default_branch, original: true, stars: orig.stargazers_count, pushed: orig.pushed_at, ahead: 0, behind: 0 });
@@ -488,16 +538,62 @@ ipcMain.handle('src:scan', async (_e, known) => {
       } catch { /* Vergleich nicht möglich */ }
       out.push({ id: f.full_name, url: f.clone_url, web: f.html_url, branch: f.default_branch, original: false, stars: f.stargazers_count, pushed: f.pushed_at, ahead, behind });
     }
-  } catch {
-    api = false;   // GitHub-API nicht erreichbar oder Original gelöscht: bekannte Quellen weiterverwenden
-    for (const k of known || []) out.push({ ...k });
-    if (!out.some((s) => s.original)) out.unshift({ id: `${ORIGINAL.owner}/${ORIGINAL.repo}`, url: `https://github.com/${ORIGINAL.owner}/${ORIGINAL.repo}.git`, web: `https://github.com/${ORIGINAL.owner}/${ORIGINAL.repo}`, branch: 'main', original: true });
+  } catch (e) {
+    gone = /404/.test(String(e?.message));
+    if (!gone) api = false;
   }
-  await Promise.all(out.map(async (s) => { s.reachable = await reachable(s.url); }));
-  for (const s of out) { s.score = score(s); s.lqid = !!LQID_PATCHES[s.id]; delete s.best; }
+  const hasGit = repo && fs.existsSync(path.join(repo, '.git'));
+  if (!out.some((s) => s.original)) {
+    out.push({ id: `${ORIGINAL.owner}/${ORIGINAL.repo}`, url: `https://github.com/${ORIGINAL.owner}/${ORIGINAL.repo}.git`, web: `https://github.com/${ORIGINAL.owner}/${ORIGINAL.repo}`, branch: 'main', original: true, gone });
+    // Original weg (oder GitHub-API aus): Nachfolger suchen – bekannte Quellen plus GitHub-Suche.
+    const cands = new Map();
+    const add = (c) => { if (c && c.id && !cands.has(c.id) && c.id !== `${ORIGINAL.owner}/${ORIGINAL.repo}`) cands.set(c.id, c); };
+    for (const k of known || []) if (!k.original && !k.pinned) add({ ...k, successor: undefined });
+    if (api) {
+      const found = [...await ghSearch('VIctory-NVIDIA in:name'), ...await ghSearch('victory nvidia gta in:name,description')];
+      const ok = found.filter((r) => !BAIT.test(r.name) && r.size > 1000);
+      // Die meistbeachteten und die frischesten (ein neuer Spiegel hat noch keine Sterne).
+      const byStars = [...ok].sort((a, b) => b.stargazers_count - a.stargazers_count).slice(0, 12);
+      const byFresh = [...ok].sort((a, b) => new Date(b.pushed_at) - new Date(a.pushed_at)).slice(0, 18);
+      [...byStars, ...byFresh]
+        .forEach((r) => add({ id: r.full_name, url: r.clone_url, web: r.html_url, branch: r.default_branch, original: false, stars: r.stargazers_count, pushed: r.pushed_at }));
+    }
+    const anchor = hasGit ? (await git(repo, ['rev-parse', 'HEAD'])).out : '';
+    const list = [...cands.values()];
+    if (anchor) await pool(list, 4, (c) => measure(repo, c, anchor).catch(() => { c.reachable = false; }));
+    out.push(...list);
+    // Der beste Nachfolger: enthält die meisten neuen Original-Commits, mit den wenigsten fremden Änderungen.
+    const succ = out.filter((s) => s.successor);
+    const top = Math.max(0, ...succ.map((s) => s.origNew || 0));
+    for (const s of succ) s.mirror = s.origNew === top && (s.foreign || 0) <= 5;
+    // Letzter Original-Stand ohne fremde Änderungen: der neueste Original-Commit, den mindestens zwei
+    // unabhängige Kopien haben (einen gefälschten Commit hätte nur eine). Geholt über die sauberste Kopie.
+    const tips = new Map();
+    for (const s of succ.filter((x) => x.origTip)) {
+      const e = tips.get(s.origTip) || { hash: s.origTip, date: s.origTipDate, subject: s.origTipSubject, owners: new Set(), via: [] };
+      e.owners.add(s.id.split('/')[0].toLowerCase()); e.via.push(s); tips.set(s.origTip, e);
+    }
+    const pin = [...tips.values()].filter((e) => e.owners.size >= 2).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+    if (pin) {
+      const via = pin.via.sort((a, b) => (a.foreign || 0) - (b.foreign || 0))[0];
+      const n = parseInt((await git(repo, ['rev-list', '--count', `${anchor}..${pin.hash}`])).out, 10) || 0;
+      out.push({ id: `${ORIGINAL.owner}/${ORIGINAL.repo}@${pin.hash.slice(0, 8)}`, url: via.url, web: via.web, branch: via.branch, pin: pin.hash,
+        original: false, successor: true, pinned: true, via: via.id, copies: pin.owners.size, origNew: n, foreign: 0, reachable: true,
+        pushed: pin.date, ahead: n, behind: 0 });
+    }
+  }
+  await Promise.all(out.filter((s) => s.reachable === undefined).map(async (s) => { s.reachable = await reachable(s.url); }));
+  if (gone) out.find((s) => s.original).reachable = false;
+  for (const s of out) { s.score = score(s); s.lqid = !!LQID_PATCHES[s.id] || !!s.successor; delete s.best; }
   out.sort((a, b) => b.score - a.score);
-  if (out[0]?.reachable) out[0].best = true;
-  return { api, sources: out, at: Date.now() };
+  // Ohne Original nur, was sich prüfen ließ: Nachfolger, Varianten mit LQID-Patch und wenige verwandte Forks.
+  // Kopien ohne gemeinsame Historie sind fremder Code unter bekanntem Namen und fliegen raus.
+  const related = out.filter((s) => !s.original && !s.successor && !LQID_PATCHES[s.id] && s.reachable && (!gone || s.ahead != null) && s.score > 0);
+  const keep = gone || !api
+    ? out.filter((s) => s.original || s.successor || (LQID_PATCHES[s.id] && s.reachable) || related.slice(0, 3).includes(s)).slice(0, 14)
+    : out.filter((s) => s.original || s.reachable).slice(0, 16);
+  if (keep[0]?.reachable) keep[0].best = true;
+  return { api, gone, sources: keep, at: Date.now() };
 });
 ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(url)) shell.openExternal(url); });
 
@@ -554,7 +650,7 @@ ipcMain.handle('upd:check', async (_e, { repo, sources }) => {
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
     if (!(await useSource(repo, s))) continue;
-    const ref = `lqid-src/${s.branch}`;
+    const ref = s.pin || `lqid-src/${s.branch}`;   // pin: fester Commit (letzter Original-Stand)
     const ff = (await git(repo, ['merge-base', '--is-ancestor', 'HEAD', ref])).code === 0;
     const behind = parseInt((await git(repo, ['rev-list', '--count', `HEAD..${ref}`])).out, 10) || 0;
     const log = (await git(repo, ['log', '--format=%h|%cI|%s', '-n', '20', `HEAD..${ref}`])).out
@@ -593,7 +689,7 @@ async function instState(dir) {
   };
 }
 ipcMain.handle('inst:check', (_e, dir) => instState(dir));
-ipcMain.handle('inst:run', async (_e, dir, srcUrl) => {
+ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin) => {
   if (game || updating) return { ok: false, msg: M('stillRun') };
   updating = true;
   const env = toolEnv();
@@ -628,6 +724,8 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl) => {
       fs.mkdirSync(path.dirname(dir), { recursive: true });
       const c = await stepRun('clone', M('iClone'), 'git', ['clone', srcUrl || REPO_URL, dir]);
       if (c !== 0) return fail('clone', M('iFailClone'));
+      // Fester Stand (letzter Original-Stand aus einem Spiegel): genau diesen Commit nehmen, nicht die Spitze der Kopie.
+      if (pin && (await stepRun('clone', M('iClone'), 'git', ['-C', dir, 'reset', '--hard', pin])) !== 0) return fail('clone', M('iFailClone'));
     }
     done('clone', true);
     // 5) LQID-Anpassungen (Maus, Mausrad, Ducken, Fahrmodus, Vollbild-Maus)
@@ -733,8 +831,8 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
   if (source) {
     code = (await useSource(repo, source)) ? 0 : 1;
     if (code === 0) code = ff
-      ? await step(M('dl'), 'git', ['merge', '--ff-only', `lqid-src/${source.branch}`])
-      : await step(M('switch'), 'git', ['reset', '--hard', `lqid-src/${source.branch}`]);
+      ? await step(M('dl'), 'git', ['merge', '--ff-only', source.pin || `lqid-src/${source.branch}`])
+      : await step(M('switch'), 'git', ['reset', '--hard', source.pin || `lqid-src/${source.branch}`]);
   } else code = await step(M('dl'), 'git', ['pull', '--ff-only', 'origin', branch]);
   let lqid = await ensureLqid(repo, 'upd:log');
   if (!lqid && hasLocal && (await git(repo, ['apply', '--check', '--whitespace=nowarn', patch])).code === 0) {
@@ -757,4 +855,78 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
   if (code === 0) code = await step(M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory']);
   updating = false;
   return { ok: code === 0, msg: code === 0 ? M('done') : M('fail') };
+});
+
+// ------------------------------------------------------------ Projekt Mandy (eigenes Projekt, eigener Ordner)
+// Mandy (früher Project Leonida) baut mit Python aus dem eigenen Spiel nach Dokumente\Leonida und hat einen eigenen
+// Launcher. Der Launcher holt und aktualisiert es, startet den Bau und öffnet Mandys Launcher – Victory bleibt unberührt.
+const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
+const MANDY_OUT = path.join(app.getPath('documents'), 'Leonida');
+let mandyBusy = false;
+async function mandyPython() {
+  for (const v of ['3.14', '3.13', '3.12']) if (await has('py', [`-${v}`, '--version'])) return true;
+  const r = await run('python', ['-c', 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)'], { env: toolEnv() });
+  return r.code === 0;
+}
+function mandyRun(cmd, args, cwd, env) {
+  return new Promise((resolve) => {
+    const p = spawn(cmd, gitArgs(cmd, args), { cwd, env: env || toolEnv(), windowsHide: true });
+    pipeLines(p.stdout, 'mandy:log'); pipeLines(p.stderr, 'mandy:log');
+    p.on('error', (e) => { send('mandy:log', String(e)); resolve(1); });
+    p.on('exit', (c) => resolve(c ?? 1));
+  });
+}
+ipcMain.handle('mandy:state', async (_e, dir) => {
+  const st = { git: fs.existsSync(path.join(dir, '.git')), built: fs.existsSync(MANDY_OUT), out: MANDY_OUT, python: await mandyPython() };
+  if (st.git) {
+    const h = (await git(dir, ['log', '-1', '--format=%h|%cI|%s'])).out.split('|');
+    st.hash = h[0]; st.date = h[1]; st.subject = h.slice(2).join('|');
+  }
+  return st;
+});
+ipcMain.handle('mandy:get', async (_e, dir) => {
+  if (mandyBusy) return { ok: false, msg: M('stillRun') };
+  mandyBusy = true;
+  try {
+    let c;
+    if (fs.existsSync(path.join(dir, '.git'))) {
+      send('mandy:log', `▸ ${M('mUpdate')}`);
+      c = await mandyRun('git', ['pull', '--ff-only'], dir);
+      if (c === 0) c = await mandyRun('git', ['submodule', 'update', '--init', '--recursive'], dir);
+    } else {
+      if (fs.existsSync(dir) && fs.readdirSync(dir).length) return { ok: false, msg: M('mNotEmpty', { dir }) };
+      send('mandy:log', `▸ ${M('mClone')}`);
+      fs.mkdirSync(path.dirname(dir), { recursive: true });
+      c = await mandyRun('git', ['clone', '--recursive', MANDY_URL, dir], path.dirname(dir));
+    }
+    return c === 0 ? { ok: true, msg: M('mGot') } : { ok: false, msg: M('mGetFail') };
+  } finally { mandyBusy = false; }
+});
+ipcMain.handle('mandy:build', async (_e, dir, gameExe) => {
+  if (mandyBusy || game) return { ok: false, msg: M('stillRun') };
+  if (!fs.existsSync(path.join(dir, 'Build.bat'))) return { ok: false, msg: M('mMissing') };
+  mandyBusy = true;
+  try {
+    if (!(await mandyPython())) {
+      send('mandy:log', `▸ ${M('mPython')}`);
+      await mandyRun('winget', ['install', '--id', 'Python.Python.3.12', '-e', '--silent', '--scope', 'user', '--accept-source-agreements', '--accept-package-agreements'], dir);
+      if (!(await mandyPython())) return { ok: false, msg: M('mNoPython') };
+    }
+    const args = ['/d', '/c', 'Build.bat', '--no-tui'];
+    const gameDir = gameExe ? path.dirname(gameExe) : '';
+    if (gameDir && fs.existsSync(gameDir)) args.push('--game', gameDir);
+    send('mandy:log', `▸ ${M('mBuild', { out: MANDY_OUT })}`);
+    const c = await mandyRun('cmd.exe', args, dir, { ...toolEnv(), LEONIDA_NO_PAUSE: '1', PYTHONUNBUFFERED: '1' });
+    return c === 0 ? { ok: true, msg: M('mBuilt') } : { ok: false, msg: M('mBuildFail') };
+  } finally { mandyBusy = false; }
+});
+ipcMain.handle('mandy:play', async (_e, dir) => {
+  if (!fs.existsSync(path.join(dir, 'Launcher.bat'))) return { ok: false, msg: M('mMissing') };
+  // Mandys eigener Launcher (Tkinter-Fenster): spielen, Einstellungen, Mods. Mit pyw ohne Konsolenfenster.
+  const script = path.join(dir, 'tools', 'leonida_launcher.py');
+  let v = null;
+  for (const x of ['3.14', '3.13', '3.12']) if (await has('py', [`-${x}`, '--version'])) { v = x; break; }
+  if (v && fs.existsSync(script)) spawn('pyw', [`-${v}`, '-I', script], { cwd: dir, detached: true, stdio: 'ignore', env: toolEnv() }).unref();
+  else spawn('cmd.exe', ['/d', '/c', 'start', '""', 'Launcher.bat'], { cwd: dir, detached: true, stdio: 'ignore', env: toolEnv() }).unref();
+  return { ok: true, msg: M('mOpened') };
 });

@@ -171,6 +171,18 @@
           <div class="card-head"><span class="ch-title" data-i18n="src.title">Update-Quelle</span><div class="ch-actions"><span class="muted" id="srcInfo"></span><button class="btn ghost sm" id="btnScan" data-i18n="src.scan">Quellen aktualisieren</button></div></div>
           <ul class="srcs" id="srcs"></ul>
         </div>
+        <div class="card" id="mandyCard">
+          <div class="card-head"><span class="ch-title" data-i18n="mandy.title">Weiteres Projekt: Mandy</span><div class="ch-actions"><span class="muted" id="mandyInfo"></span></div></div>
+          <p class="muted mandy-text" data-i18n="mandy.text"></p>
+          <div class="mandy-row">
+            <div class="fi mandy-dir"><input id="inMandy" spellcheck="false"></div>
+            <button class="btn ghost" id="btnMandyGet" data-i18n="mandy.get">Herunterladen</button>
+            <button class="btn ghost" id="btnMandyBuild" data-i18n="mandy.build">Spiel bauen</button>
+            <button class="btn primary" id="btnMandyPlay" data-i18n="mandy.play">Mandy öffnen</button>
+            <button class="btn ghost sm" id="btnMandyWeb" title="GitHub">GitHub</button>
+          </div>
+          <pre class="console" id="mandyLog" data-fresh="1"><span class="muted" data-i18n="mandy.noLog"></span></pre>
+        </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="upd.changes">Neue Änderungen</span><span class="muted" id="chgCount"></span></div>
           <ul class="changes" id="changes"><li class="muted" data-i18n="upd.none"></li></ul>
