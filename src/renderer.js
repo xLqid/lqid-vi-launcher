@@ -4,7 +4,11 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 const OPTIONS = {
   preloadMode: [['auto', '@opt.autoLong'], ['always', '@opt.always'], ['off', '@opt.off']],
+  mandyPreload: [['auto', '@opt.mAuto'], ['all', '@opt.mAll'], ['off', '@opt.off']],
 };
+const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
+// Ordner des gewählten Projekts (Mandy oder Victory)
+const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
 const label = (key, v) => tr((OPTIONS[key].find(([k]) => String(k) === String(v)) || [, String(v)])[1]);
 const LOC = () => (LANG === 'en' ? 'en-GB' : 'de-DE');
@@ -58,7 +62,6 @@ function setLang(lang, persist = true) {
   if (pre.active) renderPre();
   if (typeof renderInst === 'function' && $('#isteps')) renderInst();
   if ($('#srcs')) renderSources();
-  if (typeof refreshMandy === 'function' && cfg.victoryDir) refreshMandy();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -95,7 +98,7 @@ let menu = {};
 const mv = (v) => itemValue(findItem(v), menu);
 function renderSettings() {
   const root = $('#settingsRoot'); root.innerHTML = '';
-  for (const sec of SCHEMA) {
+  for (const sec of schema()) {
     const card = document.createElement('div');
     card.className = `card set-card${sec.advanced ? ' adv' : ''}`;
     const head = document.createElement('div'); head.className = 'card-head';
@@ -136,6 +139,19 @@ function syncSettings() {
     row.classList.toggle('dis', !!(it.dependsOn && !it.dependsOn[1](mv(it.dependsOn[0]))));
   });
   // Startseite
+  if (PROJECT !== 'victory') {
+    const seriesS = mv('LEONIDA_MENU_CONSOLE') === 'series-s';
+    const up = mv('LEONIDA_UPSCALE'), sc = mv('LEONIDA_RENDER_SCALE'), fgv = mv('LEONIDA_FRAME_GEN'), cap = mv('LEONIDA_FPS_CAP');
+    const fsr = mv('LEONIDA_FSR_FRAMEGEN') === '1', rt = mv('LEONIDA_BVH_BUILDER') === '1';
+    $('#tProfile').textContent = optLabel('LEONIDA_MENU_CONSOLE', mv('LEONIDA_MENU_CONSOLE'));
+    $('#tRes').textContent = sc ? optLabel('LEONIDA_RENDER_SCALE', sc) : seriesS ? '720p → 1080p' : '1080–1440p';
+    $('#tDlss').textContent = optLabel('LEONIDA_UPSCALE', up);
+    $('#tFg').textContent = rt ? t('tile.off') : fsr ? '2×' : fgv ? `${fgv}×` : 'Auto';
+    $('#tFgType').textContent = rt ? t('tile.rt') : fsr ? 'AMD FSR 3' : 'NVIDIA DLSS';
+    $('#tFps').textContent = optLabel('LEONIDA_FPS_CAP', cap);
+    $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, up === 'dlss' ? 'DLSS' : null, !rt ? t('hero.fg', { x: $('#tFg').textContent }) : 'Raytracing'].filter(Boolean).join('  ·  ');
+    return;
+  }
   const fgX = mv('VICTORY_MENU_FRAMEGEN'), fg = fgX !== '0', dlss = mv('VICTORY_MENU_DLSS'), fps = mv('VICTORY_MENU_FPS');
   const seriesS = mv('VICTORY_MENU_CONSOLE') === 'series-s';
   $('#tProfile').textContent = optLabel('VICTORY_MENU_CONSOLE', mv('VICTORY_MENU_CONSOLE'));
@@ -154,11 +170,12 @@ async function setMenu(v, value) {
   if (other && value === '1' && menu[other] === '1') { write[other] = ''; toast(t('set.exclusive'), 'ok'); }
   Object.assign(menu, write);
   syncSettings();
-  await window.vi.menu.write(cfg.victoryDir, write);
+  await window.vi.menu.write(pdir(), write);
   toast(t('set.saved'), 'ok');
 }
 async function loadMenu() {
-  menu = await window.vi.menu.read(cfg.victoryDir);
+  menu = await window.vi.menu.read(pdir());
+  if (PROJECT !== 'victory') { syncSettings(); return; }
   // Einmalig, sobald Victory die offizielle Maus+Tastatur hat: einschalten, die alte Maus-Lösung aus.
   if (!cfg.mnkMig && (await window.vi.sys.mnk(cfg.victoryDir))) {
     await window.vi.menu.write(cfg.victoryDir, { VICTORY_MNK: '1', VICTORY_MOUSE_CAPTURE: '', VICTORY_MOUSE_WARP: '' });
@@ -169,13 +186,13 @@ async function loadMenu() {
 }
 $('#btnReset').onclick = async () => {
   if (!confirm(t('set.resetQ'))) return;
-  await window.vi.menu.reset(cfg.victoryDir); await loadMenu(); toast(t('set.resetDone'), 'ok');
+  await window.vi.menu.reset(pdir()); await loadMenu(); toast(t('set.resetDone'), 'ok');
 };
 
 // Pfade
 function bindPaths() {
-  $('#inVictory').value = cfg.victoryDir; $('#inGame').value = cfg.gameExe;
-  $('#inVictory').onchange = (e) => { cfg.victoryDir = e.target.value.trim(); save(); refreshSystem(); loadMenu(); checkUpdates(true); };
+  $('#inVictory').value = pdir(); $('#inGame').value = cfg.gameExe;
+  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else cfg.mandyDir = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
   $('#inGame').onchange = (e) => { cfg.gameExe = e.target.value.trim(); save(); refreshSystem(); };
   $('#inBanner').value = cfg.banner || '';
   $('#inBanner').onchange = async (e) => {
@@ -203,7 +220,7 @@ async function applyBanner() {
 
 // ------------------------------------------------------------ Systemstatus
 async function refreshSystem() {
-  const [hags, chk] = await Promise.all([window.vi.sys.hags(), window.vi.sys.check(cfg)]);
+  const [hags, chk] = await Promise.all([window.vi.sys.hags(), window.vi.sys.check({ ...cfg, project: PROJECT })]);
   const set = (id, ok) => { const r = $(id); r.classList.toggle('ok', ok); r.classList.toggle('bad', !ok); };
   set('#stHags', hags); set('#stDlss', chk.dlssFiles); set('#stBuilt', chk.built); set('#stGame', chk.game);
   return { hags, ...chk };
@@ -228,6 +245,7 @@ function renderTitleStatus() {
 // ------------------------------------------------------------ Update-Quellen
 const icoOpen = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 function sourceOrder() {
+  if (PROJECT !== 'victory') return [{ id: 'ProjectLeonida/mandy', url: MANDY_URL, web: 'https://github.com/ProjectLeonida/mandy', branch: 'main', original: true }];
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
   if (!list.length) return [];
   if (!cfg.updSource || cfg.updSource === 'auto') return list;
@@ -263,6 +281,7 @@ function renderSources() {
   $('#srcInfo').textContent = cfg.sourcesAt ? (cfg.sourcesApi === false ? t('src.offlineApi') : cfg.sourcesGone ? t('src.goneInfo', { ago: ago(new Date(cfg.sourcesAt).toISOString()) }) : t('src.when', { ago: ago(new Date(cfg.sourcesAt).toISOString()) })) : '';
 }
 async function scanSources() {
+  if (PROJECT !== 'victory') return;
   $('#btnScan').disabled = true; $('#srcInfo').textContent = t('src.scanning');
   try {
     const r = await window.vi.upd.scan(cfg.sources || [], cfg.victoryDir);
@@ -290,8 +309,8 @@ async function checkUpdates(manual = false) {
   $('#btnCheck').disabled = true;
   $('#verState').innerHTML = `<span class="pill">${t('upd.checking')}</span>`;
   upd = null; renderTitleStatus();
-  upd = await window.vi.upd.check(cfg.victoryDir, sourceOrder());
-  renderSources();
+  upd = await window.vi.upd.check(pdir(), sourceOrder());
+  if (PROJECT === 'victory') renderSources();
   if (upd.ok && upd.fellBack) toast(t('src.fellBack', { id: upd.source.id }), 'err');
   $('#btnCheck').disabled = false;
   renderUpdates();
@@ -348,7 +367,7 @@ $('#dlgSkip').onclick = () => { cfg.skippedUpd = latestKey(); save(); $('#modal'
 // ------------------------------------------------------------ Frühere Versionen
 let prevVersion = null;
 async function renderHistory() {
-  const list = await window.vi.upd.history(cfg.victoryDir);
+  const list = await window.vi.upd.history(pdir());
   prevVersion = list[0] || null;
   const btn = $('#btnRollback');
   btn.disabled = !prevVersion || updating;
@@ -366,7 +385,7 @@ async function rollback(v) {
   $('#btnUpdate').disabled = true; $('#btnCheck').disabled = true; $('#btnPlay').disabled = true;
   $('#updPhase').textContent = t('upd.running');
   const log = $('#updLog'); log.dataset.fresh = '1';
-  const r = await window.vi.upd.rollback(cfg.victoryDir, v.full);
+  const r = await window.vi.upd.rollback(pdir(), v.full);
   updating = false;
   if (r.ok && skip) { cfg.skippedUpd = skip; save(); }
   $('#updPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
@@ -394,7 +413,7 @@ async function installUpdate() {
   $('#btnUpdate').disabled = true; $('#btnCheck').disabled = true; $('#btnPlay').disabled = true;
   $('#updPhase').textContent = t('upd.running');
   const log = $('#updLog'); log.dataset.fresh = '1';
-  const r = await window.vi.upd.run(cfg.victoryDir, upd.branch, upd.source, upd.ff);
+  const r = await window.vi.upd.run(pdir(), upd.branch, upd.source, upd.ff);
   updating = false;
   $('#updPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
@@ -411,7 +430,7 @@ $('#btnRebuild').onclick = async () => {
   $('#btnRebuild').disabled = true; $('#btnUpdate').disabled = true; $('#btnCheck').disabled = true; $('#btnPlay').disabled = true;
   $('#updPhase').textContent = t('upd.running');
   const log = $('#updLog'); log.dataset.fresh = '1';
-  const r = await window.vi.upd.build(cfg.victoryDir);
+  const r = await window.vi.upd.build(pdir());
   updating = false;
   $('#updPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
@@ -455,7 +474,7 @@ function renderPre() {
 }
 function parsePreload(line) {
   let m;
-  if (/Preloading shaders/.test(line)) { Object.assign(pre, { active: true, finished: false, t0: Date.now() }); preStep(1); return renderPre(); }
+  if (/Preloading shaders|Precompiling shaders|Preloading all known pipelines/.test(line)) { Object.assign(pre, { active: true, finished: false, t0: Date.now() }); preStep(1); return renderPre(); }
   if (!pre.active) return;
   if ((m = line.match(/(\d+) shaders in the cache, (\d+) do not translate/))) { cfg.shaderTotal = +m[1] + +m[2]; save(); pre.done = pre.total = +m[1]; }
   else if ((m = line.match(/(\d+) shaders in the cache, [\d.]+ s/))) { pre.done = +m[1]; if (pre.total && pre.done > pre.total) pre.total = 0; }
@@ -464,7 +483,7 @@ function parsePreload(line) {
   else if (/\d+ made in [\d.]+ s/.test(line) && pre.step === 2) pre.done = pre.total;
   else if ((m = line.match(/into the pipeline library: (\d+) pipelines/))) preStep(3, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+) in the library/))) { pre.done = +m[1]; pre.total = +m[2]; }
-  else if (/Shaders preloaded in|The preload stopped|preload did not start/.test(line)) {
+  else if (/Shaders preloaded in|The preload stopped|preload did not start/.test(line) || (PROJECT !== 'victory' && (/Preload of all known pipelines done/.test(line) || (pre.step === 2 && /\d+ made in [\d.]+ s/.test(line))))) {
     if (/Shaders preloaded in/.test(line) && pendingFp) { cfg.lastPreload = { ...pendingFp, v: 2 }; delete cfg.preloadDismissed; save(); pendingFp = null; }
     pre.finished = true; renderPre();
     setTimeout(() => { pre.active = false; renderPre(); }, 6000);
@@ -494,6 +513,7 @@ function askPreload(change) {
 }
 // Nach einem Update: kurzer Hinweis, wenn es wichtig war und der Preload aus ist
 async function hintAfterUpdate() {
+  if (PROJECT !== 'victory') return;
   if (cfg.preloadMode !== 'off' || !cfg.lastPreload) return;
   const fp = await window.vi.sys.fingerprint(cfg.victoryDir);
   if (preloadChange(fp, cfg.lastPreload)?.kind === 'upd') toast(t('rec.toast'), 'ok');
@@ -510,10 +530,19 @@ function setRunning(on) {
 $('#btnPlay').onclick = async () => {
   if (running) { await window.vi.game.stop(); return; }
   const sys = await refreshSystem();
+  const log = $('#gameLog'); log.dataset.fresh = '1';
+  if (PROJECT !== 'victory') {
+    if (mv('LEONIDA_FSR_FRAMEGEN') !== '1' && mv('LEONIDA_BVH_BUILDER') !== '1' && !sys.hags) toast(t('msg.hagsOff'), 'err');
+    const r = await window.vi.game.play({ ...cfg, project: 'mandy', mandyDir: pdir() });
+    if (!r.ok) return toast(r.msg, 'err');
+    appendLog(log, t('msg.starting'));
+    appendLog(log, t('pre.m_' + (cfg.mandyPreload || 'auto')));
+    setRunning(true);
+    return;
+  }
   if (mv('VICTORY_MENU_FRAMEGEN') !== '0' && mv('VICTORY_MENU_FG_TYPE') !== 'fsr' && !sys.hags) {
     toast(t('msg.hagsOff'), 'err');
   }
-  const log = $('#gameLog'); log.dataset.fresh = '1';
   // Preload nur, wenn nötig: Shader-Übersetzer geändert oder neuer Grafiktreiber seit dem letzten vollständigen Preload
   const fp = await window.vi.sys.fingerprint(cfg.victoryDir);
   const last = cfg.lastPreload || null;
@@ -531,7 +560,7 @@ $('#btnPlay').onclick = async () => {
     else { cfg.preloadDismissed = fpKey(fp); save(); why = t('rec.skip'); }
   }
   pendingFp = doPreload ? fp : null;
-  const r = await window.vi.game.play({ ...cfg, preload: doPreload });
+  const r = await window.vi.game.play({ ...cfg, project: 'victory', preload: doPreload });
   if (!r.ok) return toast(r.msg, 'err');
   appendLog(log, t('msg.starting'));
   if (doPreload || why) appendLog(log, why); else if (cfg.preloadMode === 'auto') appendLog(log, t('pre.skip'));
@@ -545,18 +574,19 @@ window.vi.on('game:exit', (code) => {
   appendLog($('#gameLog'), code === 0 || code === null ? t('msg.ended') : t('msg.endedCode', { c: code }));
   if (upd?.ok && upd.behind > 0) openDialog();
 });
-$('#btnLogs').onclick = () => window.vi.sys.logs();
-$('#btnFull').onclick = async () => { const ok = await window.vi.game.fullscreen(cfg.victoryDir); toast(ok ? t('msg.fullOk') : t('msg.fullMissing'), ok ? '' : 'err'); };
+$('#btnLogs').onclick = () => window.vi.sys.logs(PROJECT);
+$('#btnFull').onclick = async () => { const ok = await window.vi.game.fullscreen(pdir()); toast(ok ? t('msg.fullOk') : t('msg.fullMissing'), ok ? '' : 'err'); };
 $('#btnGraphics').onclick = () => window.vi.sys.graphics();
 
 // ------------------------------------------------------------ Victory installieren
-const ISTEPS = ['git', 'vc', 'rust', 'clone', 'patch', 'dlss', 'build'];
+const ISTEPS_ALL = ['git', 'vc', 'rust', 'clone', 'patch', 'dlss', 'build'];
+const isteps = () => (PROJECT === 'victory' ? ISTEPS_ALL : ISTEPS_ALL.filter((x) => x !== 'patch'));
 const istate = {};
 let installing = false;
 function renderInst() {
   const ul = $('#isteps'); ul.innerHTML = '';
   let open = 0;
-  ISTEPS.forEach((id, n) => {
+  isteps().forEach((id, n) => {
     const s = istate[id] || 'auto';
     if (s === 'missing' || s === 'err') open++;
     const li = document.createElement('li'); li.className = s;
@@ -569,8 +599,8 @@ function renderInst() {
   $('#btnInstall').textContent = istate.built ? t('inst.btnRe') : t('inst.btn');
 }
 async function checkInst() {
-  const dir = $('#inDir').value.trim() || cfg.victoryDir;
-  const s = await window.vi.inst.check(dir);
+  const dir = $('#inDir').value.trim() || pdir();
+  const s = await window.vi.inst.check(dir, PROJECT);
   const f = (b) => (b ? 'ok' : 'missing');
   Object.assign(istate, { git: f(s.git), vc: f(s.vc), rust: f(s.rust), clone: f(s.repo), patch: s.lqid ? 'ok' : 'missing', dlss: f(s.dlss), build: f(s.built), built: s.built });
   renderInst();
@@ -586,14 +616,14 @@ $('#btnInstall').onclick = async () => {
   $('#instPhase').textContent = t('upd.running');
   const log = $('#instLog'); log.dataset.fresh = '1';
   appendLog(log, `▸ ${t('inst.uac')}`);
-  const best = (cfg.sources || []).find((s) => s.best);
-  const r = await window.vi.inst.run(dir, best?.url, best?.pin);
+  const best = PROJECT === 'victory' ? (cfg.sources || []).find((s) => s.best) : null;
+  const r = await window.vi.inst.run(dir, best?.url, best?.pin, PROJECT);
   installing = false; updating = false;
   $('#instPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');
   $('#btnInstall').disabled = false; $('#btnInstCheck').disabled = false; $('#btnPlay').disabled = false;
-  if (r.ok) { cfg.victoryDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
+  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else cfg.mandyDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
   await refreshSystem(); checkInst(); renderTitleStatus();
 };
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
@@ -613,15 +643,18 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
     const fp = await window.vi.sys.fingerprint(cfg.victoryDir);
     cfg.lastPreload = { victory: fp.victory, driver: cfg.lastPreload.driver || fp.driver, v: 2 }; save();
   }
+  PROJECT = cfg.project === 'victory' ? 'victory' : 'mandy';
+  if (!cfg.mandyPreload) { cfg.mandyPreload = 'auto'; save(); }
+  applyProject();
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
   bindPaths(); applyBanner();
-  $('#inDir').value = cfg.victoryDir; checkInst();
+  $('#inDir').value = pdir(); checkInst();
   await loadMenu();
   renderTitleStatus();
   await refreshSystem();
-  renderSources();
-  setTimeout(async () => { if (!cfg.sourcesAt || cfg.scanV !== 3 || Date.now() - cfg.sourcesAt > 12 * 3600e3) { await scanSources(); cfg.scanV = 3; save(); } checkUpdates(); }, 800);
+  if (PROJECT === 'victory') renderSources();
+  setTimeout(async () => { if (PROJECT === 'victory' && (!cfg.sourcesAt || cfg.scanV !== 3 || Date.now() - cfg.sourcesAt > 12 * 3600e3)) { await scanSources(); cfg.scanV = 3; save(); } checkUpdates(); }, 800);
   setInterval(() => checkUpdates(), 30 * 60 * 1000);
   window.addEventListener('focus', () => { refreshSystem(); loadMenu(); });
 })();
@@ -653,31 +686,28 @@ window.vi.on('self:progress', (f) => { const el = $('#ssSelf'); el.textContent =
 setTimeout(() => checkSelf(), 2500);
 setInterval(() => checkSelf(), 6 * 3600e3);
 
-// ------------------------------------------------------------ Projekt Mandy
-var mandyBusy = false;   // var: setLang kann vorher laufen
-const mandyDir = () => cfg.mandyDir || 'C:\\Dev\\Mandy';
-async function refreshMandy() {
-  $('#inMandy').value = mandyDir();
-  let st = {};
-  try { st = await window.vi.mandy.state(mandyDir()); } catch { /* egal */ }
-  $('#mandyInfo').textContent = st.git ? t('mandy.have', { date: st.date ? fmtDate(st.date) : '–' })  : t('mandy.none');
-  $('#btnMandyGet').textContent = t(st.git ? 'mandy.update' : 'mandy.get');
-  $('#btnMandyGet').disabled = mandyBusy;
-  $('#btnMandyPlay').disabled = mandyBusy || !st.git;
+
+// ------------------------------------------------------------ Projekt-Umschalter (Mandy / Victory)
+function applyProject() {
+  document.body.classList.toggle('p-mandy', PROJECT !== 'victory');
+  document.body.classList.toggle('p-victory', PROJECT === 'victory');
+  $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
+  $('#heroKicker').textContent = PROJECT === 'victory' ? 'VIctory-NVIDIA' : 'Mandy · Project Leonida';
 }
-async function mandyDo(fn) {
-  if (mandyBusy) return;
-  mandyBusy = true; refreshMandy();
-  const log = $('#mandyLog'); log.dataset.fresh = '1';
-  try {
-    const r = await fn();
-    appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
-    toast(r.msg, r.ok ? 'ok' : 'err');
-  } finally { mandyBusy = false; refreshMandy(); }
+async function setProject(p) {
+  if (p === PROJECT) return;
+  if (running || updating) return toast(t('msg.closeGame'), 'err');
+  PROJECT = p === 'victory' ? 'victory' : 'mandy';
+  cfg.project = PROJECT; save();
+  applyProject();
+  upd = null; askedFor = null;
+  setLang(LANG, false);
+  $('#inVictory').value = pdir(); $('#inDir').value = pdir();
+  $('#gameLog').dataset.fresh = '1'; $('#updLog').dataset.fresh = '1';
+  await loadMenu();
+  await refreshSystem();
+  checkInst();
+  checkUpdates();
+  toast(t('proj.switched', { p: PROJECT === 'victory' ? 'Victory' : 'Mandy' }), 'ok');
 }
-$('#inMandy').onchange = (e) => { cfg.mandyDir = e.target.value.trim() || 'C:\\Dev\\Mandy'; save(); refreshMandy(); };
-$('#btnMandyGet').onclick = () => mandyDo(() => window.vi.mandy.get(mandyDir()));
-$('#btnMandyPlay').onclick = async () => { const r = await window.vi.mandy.play(mandyDir()); toast(r.msg, r.ok ? 'ok' : 'err'); };
-$('#btnMandyWeb').onclick = () => window.vi.upd.open('https://github.com/ProjectLeonida/mandy');
-window.vi.on('mandy:log', (l) => appendLog($('#mandyLog'), l));
-setTimeout(refreshMandy, 1200);
+$$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));

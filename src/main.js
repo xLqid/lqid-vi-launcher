@@ -9,6 +9,11 @@ const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Lo
 const CFG_DIR = path.join(LOCAL, 'LqidVictoryLauncher');
 const CFG_FILE = path.join(CFG_DIR, 'launcher.json');
 const VICTORY_LOGS = path.join(LOCAL, 'victory', 'logs');
+const MANDY_LOGS = path.join(LOCAL, 'Leonida', 'logs');
+// Mandy (ProjectLeonida/mandy): ihre Laufzeit liegt in d3d12\ (ein Victory-Abkömmling mit LEONIDA_*-Schaltern).
+const isMandy = (dir) => !!dir && fs.existsSync(path.join(dir, 'd3d12', 'Cargo.toml'));
+const leonidaExe = (dir) => path.join(dir, 'd3d12', 'target', 'diag', 'leonida.exe');
+const projDir = (cfg) => (cfg.project === 'victory' ? cfg.victoryDir : cfg.mandyDir || 'C:\\Dev\\Mandy');
 const WIN_FILE = path.join(CFG_DIR, 'window.json');
 
 // Fenstergröße: zuletzt benutzte Größe/Position, sonst volle Bildschirmhöhe und knapp halbe Breite.
@@ -85,6 +90,9 @@ const MSG = {
   lqidThere: ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) sind drin', 'LQID changes (mouse, crouch, driving) are in'],
   lqidAdd:   ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) einspielen', 'Applying LQID changes (mouse, crouch, driving)'],
   lqidNone:  ['LQID-Anpassungen passen nicht zu diesem Victory-Stand', 'LQID changes do not fit this Victory state'],
+  noMandy:   ['Mandy ist noch nicht installiert (scripts\\play-d3d12.ps1 fehlt) – unter „Installieren“ einrichten.', 'Mandy is not installed yet (scripts\\play-d3d12.ps1 missing) – set it up under “Install”.'],
+  allLater:  ['„Alles vorladen“ geht ab dem nächsten Start (Mandy baut erst ihre Laufzeit).', '“Preload everything” works from the next start (Mandy builds its runtime first).'],
+  subs:      ['Submodule aktualisieren', 'Updating submodules'],
   mUpdate:   ['Mandy wird aktualisiert …', 'Updating Mandy …'],
   mClone:    ['Mandy wird heruntergeladen …', 'Downloading Mandy …'],
   mNotEmpty: ['{dir} ist nicht leer – bitte einen leeren Ordner wählen.', '{dir} is not empty – choose an empty folder.'],
@@ -167,12 +175,23 @@ ipcMain.handle('sys:hags', async () => {
   const r = await run('reg', ['query', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers', '/v', 'HwSchMode']);
   return /HwSchMode\s+REG_DWORD\s+0x2\b/i.test(r.out);
 });
-ipcMain.handle('sys:check', (_e, cfg) => ({
-  victory: fs.existsSync(path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1')),
-  game: fs.existsSync(cfg.gameExe),
-  dlssFiles: fs.existsSync(path.join(cfg.victoryDir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
-  built: fs.existsSync(path.join(cfg.victoryDir, 'target', 'release', 'victory.exe')),
-}));
+ipcMain.handle('sys:check', (_e, cfg) => {
+  if (cfg.project !== 'victory') {
+    const dir = projDir(cfg);
+    return {
+      victory: fs.existsSync(path.join(dir, 'scripts', 'play-d3d12.ps1')),
+      game: fs.existsSync(cfg.gameExe),
+      dlssFiles: fs.existsSync(path.join(dir, 'd3d12', 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
+      built: fs.existsSync(leonidaExe(dir)),
+    };
+  }
+  return {
+    victory: fs.existsSync(path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1')),
+    game: fs.existsSync(cfg.gameExe),
+    dlssFiles: fs.existsSync(path.join(cfg.victoryDir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
+    built: fs.existsSync(path.join(cfg.victoryDir, 'target', 'release', 'victory.exe')),
+  };
+});
 // Banner-Bild in den eigenen Ordner kopieren, damit es bleibt, auch wenn das Original gelöscht wird.
 ipcMain.handle('img:import', (_e, src) => {
   try {
@@ -195,7 +214,9 @@ ipcMain.handle('img:load', (_e, p) => {
 ipcMain.handle('sys:fingerprint', async (_e, repo) => {
   // Nur was den Shader-Cache ungültig macht (crates/victory-gpu/build.rs → VICTORY_TRANSLATOR):
   // der Übersetzer, shader_cache.rs, Cargo.lock und die Rust-Version. Andere Updates behalten den Cache.
-  const TRANSLATOR = ['crates/victory-shader', 'crates/victory-gpu/src/shader_cache.rs', 'Cargo.lock', 'rust-toolchain.toml'];
+  const TRANSLATOR = isMandy(repo)
+    ? ['d3d12/crates', 'd3d12/Cargo.lock', 'd3d12/rust-toolchain.toml']
+    : ['crates/victory-shader', 'crates/victory-gpu/src/shader_cache.rs', 'Cargo.lock', 'rust-toolchain.toml'];
   const head = (await run('git', ['-C', repo, 'log', '-1', '--format=%h', '--', ...TRANSLATOR])).out || '';
   let driver = (await run('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'])).out.split(/\r?\n/)[0].trim();
   if (!driver) {
@@ -205,13 +226,13 @@ ipcMain.handle('sys:fingerprint', async (_e, repo) => {
   return { victory: head, driver };
 });
 // ------------------------------------------------------------ F1-Menü-Datei (gemeinsam mit Victory)
-const menuFile = (dir) => path.join(dir, 'victory-settings.txt');
+const menuFile = (dir) => (isMandy(dir) ? path.join(dir, 'd3d12', 'leonida-settings.txt') : path.join(dir, 'victory-settings.txt'));
 ipcMain.handle('sys:mnk', (_e, dir) => fs.existsSync(path.join(dir, 'crates', 'victory-hle', 'src', 'modules', 'mnk.rs')));
 ipcMain.handle('menu:read', (_e, dir) => {
   const out = {};
   try {
     for (const line of fs.readFileSync(menuFile(dir), 'utf8').split(/\r?\n/)) {
-      const mm = line.match(/^\s*(VICTORY_[A-Z0-9_]+)\s*=(.*)$/);
+      const mm = line.match(/^\s*((?:VICTORY|LEONIDA)_[A-Z0-9_]+)\s*=(.*)$/);
       if (mm) out[mm[1]] = mm[2].trim();
     }
   } catch { /* noch keine Datei */ }
@@ -223,7 +244,7 @@ ipcMain.handle('menu:write', (_e, { dir, values }) => {
   try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { /* neu */ }
   const left = { ...values };
   lines = lines.map((line) => {
-    const mm = line.match(/^\s*(VICTORY_[A-Z0-9_]+)\s*=/);
+    const mm = line.match(/^\s*((?:VICTORY|LEONIDA)_[A-Z0-9_]+)\s*=/);
     if (mm && mm[1] in left) { const v = left[mm[1]]; delete left[mm[1]]; return `${mm[1]}=${v}`; }
     return line;
   });
@@ -239,7 +260,7 @@ ipcMain.handle('menu:reset', (_e, dir) => {
 });
 
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
-ipcMain.on('sys:logs', () => { fs.mkdirSync(VICTORY_LOGS, { recursive: true }); shell.openPath(VICTORY_LOGS); });
+ipcMain.on('sys:logs', (_e, project) => { const d = project === 'victory' ? VICTORY_LOGS : MANDY_LOGS; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
   const r = kind === 'file'
@@ -251,8 +272,8 @@ ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
 });
 
 async function victoryRunning() {
-  const r = await run('tasklist', ['/FI', 'IMAGENAME eq victory.exe', '/NH']);
-  return /victory\.exe/i.test(r.out);
+  const r = await run('tasklist', ['/NH', '/FO', 'CSV']);
+  return /"(victory|leonida|leonida_sm)\.exe"/i.test(r.out);
 }
 
 // ------------------------------------------------------------ Spielen
@@ -421,10 +442,68 @@ ipcMain.handle('self:install', async () => {
   return { ok: true };
 });
 ipcMain.handle('self:page', () => { if (SELF_REPO) shell.openExternal(`https://github.com/${SELF_REPO}/releases/latest`); });
+// ------------------------------------------------------------ Mandy spielen
+// Über Mandys scripts\play-d3d12.ps1 (baut leonida.exe bei Bedarf, übersetzt vor dem Start alle Shader und macht
+// die Pipelines früherer Läufe). „Alles vorladen“: vorher zusätzlich `leonida warm` über ALLE Pipelines, die das
+// Spiel je angelegt hat (nicht nur die zuletzt genutzten) – das Gründlichste, was Mandy kann.
+function mandyEnv(cfg) {
+  const data = path.join(LOCAL, 'Leonida', 'd3d12');
+  return { ...toolEnv(), LEONIDA_GAME_DIR: path.dirname(cfg.gameExe), LEONIDA_CACHE_DIR: path.join(data, 'cache-2'), LEONIDA_DATA_DIR: path.join(data, 'data') };
+}
+function mandyNeedsBuild(dir) {
+  try { return newestSource(path.join(dir, 'd3d12')) > fs.statSync(leonidaExe(dir)).mtimeMs + 1000; } catch { return true; }
+}
+function spawnGame(cmd, args, cwd, env, then) {
+  const p = spawn(cmd, args, { cwd, env, windowsHide: true });
+  game = p;
+  let ended = false;
+  const end = (code) => { if (ended) return; ended = true; if (game === p) game = null; then(code); };
+  pipeLines(p.stdout, 'game:log'); pipeLines(p.stderr, 'game:log');
+  p.on('error', (e) => { send('game:log', String(e)); end(1); });
+  p.on('exit', (code) => end(code));
+}
+async function mandyPlay(cfg) {
+  const dir = projDir(cfg);
+  const play = path.join(dir, 'scripts', 'play-d3d12.ps1');
+  if (!fs.existsSync(play)) return { ok: false, msg: M('noMandy') };
+  if (!fs.existsSync(cfg.gameExe)) return { ok: false, msg: M('noGame') };
+  const a = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', play, '-Game', path.dirname(cfg.gameExe)];
+  const exe = leonidaExe(dir);
+  const rebuild = fs.existsSync(exe) && mandyNeedsBuild(dir);
+  if (rebuild) { a.push('-Rebuild'); send('game:log', `▸ ${M('autoBuild')}`); }
+  const mode = cfg.mandyPreload || 'auto';
+  if (mode === 'off') a.push('-NoPrecompile');
+  if (cfg.mandyLog) a.push('-Log');
+  const env = mandyEnv(cfg);
+  for (const k of Object.keys(env)) if (/^LEONIDA_/.test(k) && !['LEONIDA_GAME_DIR', 'LEONIDA_CACHE_DIR', 'LEONIDA_DATA_DIR'].includes(k)) delete env[k];
+  const start = () => spawnGame('powershell.exe', a, dir, env, (code) => send('game:exit', code));
+  if (mode === 'all' && fs.existsSync(exe) && !rebuild) {
+    // Erst alle Shader übersetzen, dann alle bekannten Pipelines bauen – danach startet das Spiel (sein eigenes
+    // Vorkompilieren findet dann alles fertig vor und braucht nur Sekunden).
+    send('game:log', 'Preloading all known pipelines (LQID: everything the game ever created) ...');
+    const d3 = path.join(dir, 'd3d12');
+    const rpf = path.join(path.dirname(cfg.gameExe), 'shaders.rpf');
+    const wenv = { ...env, LEONIDA_LOG: 'error' };
+    spawnGame(exe, ['shaders', fs.existsSync(rpf) ? rpf : path.dirname(cfg.gameExe)], d3, wenv, (c1) => {
+      if (stopAsked) { stopAsked = false; send('game:exit', c1); return; }
+      spawnGame(exe, ['warm'], d3, wenv, (c2) => {
+        if (stopAsked) { stopAsked = false; send('game:exit', c2); return; }
+        send('game:log', `Preload of all known pipelines done (${c2 === 0 ? 'ok' : 'code ' + c2}). Starting the game.`);
+        start();
+      });
+    });
+  } else {
+    if (mode === 'all') send('game:log', `▸ ${M('allLater')}`);
+    start();
+  }
+  return { ok: true };
+}
+let stopAsked = false;
 ipcMain.handle('game:play', async (_e, cfg) => {
   if (game) return { ok: false, msg: M('running') };
   if (updating) return { ok: false, msg: M('updFirst') };
   if (await victoryRunning()) return { ok: false, msg: M('outside') };
+  if (cfg.project !== 'victory') return mandyPlay(cfg);
   const play = path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1');
   if (!fs.existsSync(play)) return { ok: false, msg: M('noScript') };
   if (!fs.existsSync(cfg.gameExe)) return { ok: false, msg: M('noGame') };
@@ -450,6 +529,7 @@ ipcMain.handle('game:fullscreen', (_e, dir) => {
 });
 ipcMain.handle('game:stop', async () => {
   if (!game) return false;
+  stopAsked = true; setTimeout(() => { stopAsked = false; }, 5000);
   await run('taskkill', ['/PID', String(game.pid), '/T', '/F']);
   return true;
 });
@@ -677,7 +757,15 @@ async function hasVcTools() {
   const r = await run(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath']);
   return r.out.trim().length > 0;
 }
-async function instState(dir) {
+async function instState(dir, project) {
+  if (project !== 'victory') {
+    return {
+      git: await has('git', ['--version']), vc: await hasVcTools(), rust: await has('cargo', ['--version']),
+      repo: fs.existsSync(path.join(dir, '.git')),
+      dlss: fs.existsSync(path.join(dir, 'd3d12', 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
+      built: fs.existsSync(leonidaExe(dir)), lqid: true,
+    };
+  }
   return {
     git: await has('git', ['--version']),
     vc: await hasVcTools(),
@@ -688,8 +776,9 @@ async function instState(dir) {
     lqid: lqidIn(dir),
   };
 }
-ipcMain.handle('inst:check', (_e, dir) => instState(dir));
-ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin) => {
+ipcMain.handle('inst:check', (_e, dir, project) => instState(dir, project));
+ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project) => {
+  const mandy = project !== 'victory';
   if (game || updating) return { ok: false, msg: M('stillRun') };
   updating = true;
   const env = toolEnv();
@@ -705,7 +794,7 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin) => {
   const winget = (pkg, extra = []) => ['install', '--id', pkg, '-e', '--silent', '--accept-source-agreements', '--accept-package-agreements', ...extra];
   const fail = (id, msg) => { done(id, false); updating = false; return { ok: false, msg }; };
   try {
-    let st = await instState(dir);
+    let st = await instState(dir, project);
     // 1) Git
     if (!st.git) { const c = await stepRun('git', M('iGit'), 'winget', winget('Git.Git')); if (c !== 0 && !(await has('git', ['--version']))) return fail('git', M('iFailGit')); }
     done('git', true);
@@ -722,25 +811,30 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin) => {
     if (!st.repo) {
       if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) return fail('clone', M('iDirBusy'));
       fs.mkdirSync(path.dirname(dir), { recursive: true });
-      const c = await stepRun('clone', M('iClone'), 'git', ['clone', srcUrl || REPO_URL, dir]);
+      const c = await stepRun('clone', M('iClone'), 'git', mandy ? ['clone', '--recursive', MANDY_URL, dir] : ['clone', srcUrl || REPO_URL, dir]);
       if (c !== 0) return fail('clone', M('iFailClone'));
       // Fester Stand (letzter Original-Stand aus einem Spiegel): genau diesen Commit nehmen, nicht die Spitze der Kopie.
-      if (pin && (await stepRun('clone', M('iClone'), 'git', ['-C', dir, 'reset', '--hard', pin])) !== 0) return fail('clone', M('iFailClone'));
+      if (!mandy && pin && (await stepRun('clone', M('iClone'), 'git', ['-C', dir, 'reset', '--hard', pin])) !== 0) return fail('clone', M('iFailClone'));
     }
     done('clone', true);
     // 5) LQID-Anpassungen (Maus, Mausrad, Ducken, Fahrmodus, Vollbild-Maus)
-    send('inst:step', { id: 'patch', state: 'run' });
-    if (!(await ensureLqid(dir, 'inst:log'))) send('inst:log', `✗ ${M('iPatchFail')}`);
+    if (!mandy) {
+      send('inst:step', { id: 'patch', state: 'run' });
+      if (!(await ensureLqid(dir, 'inst:log'))) send('inst:log', `✗ ${M('iPatchFail')}`);
+    }
     done('patch', true);
     // 6) NVIDIA-Dateien (DLSS / Frame Generation)
-    st = await instState(dir);
+    st = await instState(dir, project);
     if (!st.dlss) {
-      const c = await stepRun('dlss', M('iDlss'), 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'scripts', 'get-nvidia-sdks.ps1')], dir);
+      const sdk = mandy ? path.join(dir, 'd3d12', 'scripts', 'get-nvidia-sdks.ps1') : path.join(dir, 'scripts', 'get-nvidia-sdks.ps1');
+      const c = await stepRun('dlss', M('iDlss'), 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', sdk], mandy ? path.join(dir, 'd3d12') : dir);
       if (c !== 0) send('inst:log', `✗ ${M('iDlssFail')}`);
       done('dlss', c === 0);
     } else done('dlss', true);
     // 7) Bauen
-    const b = await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory'], dir);
+    const b = mandy
+      ? await stepRun('build', M('build'), 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'd3d12', 'scripts', 'build-nvidia.ps1')], path.join(dir, 'd3d12'))
+      : await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory'], dir);
     if (b !== 0) return fail('build', M('fail'));
     done('build', true);
     updating = false;
@@ -752,8 +846,23 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin) => {
   }
 });
 
+function mandyBuild(repo, ch) {
+  return new Promise((resolve) => {
+    const p = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(repo, 'd3d12', 'scripts', 'build-nvidia.ps1')], { cwd: path.join(repo, 'd3d12'), env: toolEnv(), windowsHide: true });
+    pipeLines(p.stdout, ch); pipeLines(p.stderr, ch);
+    p.on('error', (e) => { send(ch, String(e)); resolve(1); });
+    p.on('exit', (c) => resolve(c ?? 1));
+  });
+}
 ipcMain.handle('victory:build', async (_e, repo) => {
   if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  if (isMandy(repo)) {
+    updating = true;
+    send('upd:log', `▸ ${M('build')}`);
+    const c = await mandyBuild(repo, 'upd:log');
+    updating = false;
+    return { ok: c === 0, msg: c === 0 ? M('built') : M('fail') };
+  }
   updating = true;
   await ensureLqid(repo, 'upd:log');
   send('upd:log', `▸ ${M('build')}`);
@@ -799,9 +908,10 @@ ipcMain.handle('upd:rollback', async (_e, { repo, full }) => {
     send('upd:log', `▸ ${M('rbGo', { h: short })}`);
     const r = await git(repo, ['reset', '--hard', full]);
     if (r.code !== 0) { send('upd:log', r.out); return { ok: false, msg: M('rbFail') }; }
-    await ensureLqid(repo, 'upd:log');
+    if (isMandy(repo)) await git(repo, ['submodule', 'update', '--init', '--recursive']);
+    else await ensureLqid(repo, 'upd:log');
     send('upd:log', `▸ ${M('build')}`);
-    const code = await cargoBuild(repo, 'upd:log');
+    const code = isMandy(repo) ? await mandyBuild(repo, 'upd:log') : await cargoBuild(repo, 'upd:log');
     return code === 0 ? { ok: true, msg: M('rbDone', { h: short }) } : { ok: false, msg: M('fail') };
   } finally { updating = false; }
 });
@@ -815,6 +925,17 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
     p.on('error', (e) => { send('upd:log', String(e)); resolve(1); });
     p.on('exit', (c) => resolve(c ?? 1));
   });
+  if (isMandy(repo)) {
+    // Mandy: Update holen (eigene Änderungen vorher in lqid-local.patch), Submodule nachziehen, Laufzeit bauen.
+    const d = await git(repo, ['diff', '--binary']);
+    if (d.code === 0 && d.out.trim()) { fs.writeFileSync(path.join(repo, 'lqid-local.patch'), d.out + '\n'); send('upd:log', `▸ ${M('saveLocal')}`); await git(repo, ['checkout', '--', '.']); }
+    let c = (await useSource(repo, source)) ? 0 : 1;
+    if (c === 0) c = await step(M('dl'), 'git', ff ? ['merge', '--ff-only', `lqid-src/${source.branch}`] : ['reset', '--hard', `lqid-src/${source.branch}`]);
+    if (c === 0) c = await step(M('subs'), 'git', ['submodule', 'update', '--init', '--recursive']);
+    if (c === 0) { send('upd:log', `▸ ${M('build')}`); c = await mandyBuild(repo, 'upd:log'); }
+    updating = false;
+    return { ok: c === 0, msg: c === 0 ? M('done') : M('fail') };
+  }
   // Eigene Änderungen sichern, Update holen, dann die passenden LQID-Anpassungen einspielen.
   // Passen sie nicht zum neuen Stand, wird das Update zurückgenommen (sonst ginge die Maus nicht mehr).
   const prev = (await git(repo, ['rev-parse', 'HEAD'])).out.trim();

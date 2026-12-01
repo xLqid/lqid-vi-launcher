@@ -43,6 +43,12 @@
           <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-i18n="nav.inst">Victory installieren</span>
         </button>
 
+        <div class="lang proj">
+          <div class="lang-label"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span data-i18n="nav.proj">Projekt</span></div>
+          <div class="lang-seg" id="projSeg">
+            <button data-proj="mandy">MANDY</button><button data-proj="victory">VICTORY</button>
+          </div>
+        </div>
         <div class="lang">
           <div class="lang-label"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.6 3.6 5.4 3.6 8.5s-1 5.9-3.6 8.5c-2.6-2.6-3.6-5.4-3.6-8.5s1-5.9 3.6-8.5z"/></svg><span data-i18n="nav.lang">Sprache</span></div>
           <div class="lang-seg" id="langSeg">
@@ -83,7 +89,7 @@
           </svg>
           <div class="grid"></div>
           <div class="hero-text">
-            <div class="kicker">VIctory-NVIDIA · Leonida</div>
+            <div class="kicker" id="heroKicker">Mandy · Project Leonida</div>
             <h1>GTA <span>VI</span></h1>
             <div class="hero-sub" id="heroSub"></div>
           </div>
@@ -144,7 +150,8 @@
         </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="set.launcher">Launcher</span></div>
-          <div class="row"><div class="rl"><b data-i18n="gfx.preload"></b><small data-i18n="gfx.preloadH"></small></div><div class="seg" data-key="preloadMode"></div></div>
+          <div class="row only-victory"><div class="rl"><b data-i18n="gfx.preload"></b><small data-i18n="gfx.preloadH"></small></div><div class="seg" data-key="preloadMode"></div></div>
+          <div class="row only-mandy"><div class="rl"><b data-i18n="gfx.preload"></b><small data-i18n="gfx.mPreloadH"></small></div><div class="seg" data-key="mandyPreload"></div></div>
         </div>
         <div id="settingsRoot"></div>
       </section>
@@ -167,20 +174,9 @@
             <button class="btn primary" id="btnUpdate" disabled data-i18n="upd.install">Update installieren</button>
           </div>
         </div>
-        <div class="card">
+        <div class="card only-victory" id="srcCard">
           <div class="card-head"><span class="ch-title" data-i18n="src.title">Update-Quelle</span><div class="ch-actions"><span class="muted" id="srcInfo"></span><button class="btn ghost sm" id="btnScan" data-i18n="src.scan">Quellen aktualisieren</button></div></div>
           <ul class="srcs" id="srcs"></ul>
-        </div>
-        <div class="card" id="mandyCard">
-          <div class="card-head"><span class="ch-title" data-i18n="mandy.title">Weiteres Projekt: Mandy</span><div class="ch-actions"><span class="muted" id="mandyInfo"></span></div></div>
-          <p class="muted mandy-text" data-i18n="mandy.text"></p>
-          <div class="mandy-row">
-            <div class="fi mandy-dir"><input id="inMandy" spellcheck="false"></div>
-            <button class="btn ghost" id="btnMandyGet" data-i18n="mandy.get">Herunterladen</button>
-            <button class="btn primary" id="btnMandyPlay" data-i18n="mandy.play">Mandy öffnen</button>
-            <button class="btn ghost sm" id="btnMandyWeb" title="GitHub">GitHub</button>
-          </div>
-          <pre class="console" id="mandyLog" data-fresh="1"><span class="muted" data-i18n="mandy.noLog"></span></pre>
         </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="upd.changes">Neue Änderungen</span><span class="muted" id="chgCount"></span></div>

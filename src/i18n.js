@@ -1,6 +1,9 @@
 // LQID VI Launcher – Übersetzungen (Deutsch / English)
 const I18N = {
   de: {
+    'nav.proj': 'Projekt', 'proj.switched': 'Projekt: {p}', 'tile.rt': 'Raytracing an',
+    'opt.mAuto': 'Standard', 'opt.mAll': 'Alles', 'gfx.mPreloadH': 'Standard: vor jedem Start alle Shader + die zuletzt genutzten Pipelines · Alles: zusätzlich ALLE je gesehenen Pipelines (dauert länger, weniger Ruckler) · Aus: sofort starten',
+    'pre.m_auto': '▸ Vorladen: alle Shader und die zuletzt genutzten Pipelines (Mandy-Standard)', 'pre.m_all': '▸ Vorladen: alle Shader und ALLE bekannten Pipelines, danach das Spiel', 'pre.m_off': '▸ Vorladen aus – das Spiel startet sofort (mehr Ruckler)',
     'nav.play': 'Spielen', 'nav.gfx': 'Einstellungen', 'nav.inst': 'Victory installieren',
     'src.title': 'Update-Quelle', 'src.scan': 'Quellen aktualisieren', 'src.scanning': 'aktualisiere …', 'src.auto': 'Automatisch – beste Quelle', 'src.autoH': 'Original, solange es erreichbar ist – sonst der beste Fork',
     'src.pin': 'LETZTER ORIGINAL-STAND', 'src.pinMeta': 'über {via} · von {n} Kopien bestätigt · keine fremden Änderungen', 'src.pinText': 'Das Original wurde gelöscht. Dies ist sein letzter Stand ({hash}), von {n} unabhängigen Kopien bestätigt und über {via} geholt – ohne fremde Änderungen.', 'src.succ': 'NACHFOLGER', 'src.mirror': 'SPIEGEL', 'src.gone': 'GELÖSCHT', 'src.goneInfo': 'Original gelöscht – Nachfolger gesucht · {ago}', 'src.origNew': '{n} neue Original-Commits', 'src.foreign': '{n} eigene Änderungen', 'src.succText': '{id} führt das gelöschte Original fort und enthält deinen Stand Commit für Commit. Neu dazu kommen {orig} Commits des Original-Entwicklers und {foreign} Änderungen von {id}. Prüfe die Liste, bevor du zustimmst.',
@@ -61,6 +64,9 @@ const I18N = {
     'ago.m': 'vor {n} Min.', 'ago.h': 'vor {n} Std.', 'ago.d': 'vor {n} Tagen', 'dur.m': '{m}:{s} Min.', 'dur.s': '{s} Sek.',
   },
   en: {
+    'nav.proj': 'Project', 'proj.switched': 'Project: {p}', 'tile.rt': 'Ray tracing on',
+    'opt.mAuto': 'Standard', 'opt.mAll': 'Everything', 'gfx.mPreloadH': 'Standard: before each start every shader + the pipelines used last · Everything: also EVERY pipeline ever seen (takes longer, fewer stutters) · Off: start at once',
+    'pre.m_auto': '▸ Preload: every shader and the pipelines used last (Mandy default)', 'pre.m_all': '▸ Preload: every shader and EVERY known pipeline, then the game', 'pre.m_off': '▸ Preload off – the game starts at once (more stutter)',
     'nav.play': 'Play', 'nav.gfx': 'Settings', 'nav.inst': 'Install Victory',
     'src.title': 'Update source', 'src.scan': 'Refresh sources', 'src.scanning': 'refreshing …', 'src.auto': 'Automatic – best source', 'src.autoH': 'The original while it is reachable – otherwise the best fork',
     'src.pin': 'LAST ORIGINAL STATE', 'src.pinMeta': 'via {via} · confirmed by {n} copies · no third-party changes', 'src.pinText': 'The original was deleted. This is its last state ({hash}), confirmed by {n} independent copies and fetched via {via} – without third-party changes.', 'src.succ': 'SUCCESSOR', 'src.mirror': 'MIRROR', 'src.gone': 'DELETED', 'src.goneInfo': 'Original deleted – successors searched · {ago}', 'src.origNew': '{n} new original commits', 'src.foreign': '{n} own changes', 'src.succText': '{id} continues the deleted original and contains your version commit by commit. New on top: {orig} commits by the original developer and {foreign} changes by {id}. Check the list before you agree.',
@@ -123,7 +129,11 @@ const I18N = {
 };
 let LANG = 'de';
 function t(key, vars = {}) {
-  const s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.de[key] ?? key;
+  let s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.de[key] ?? key;
+  // Für Mandy dieselben Texte – nur mit Mandys Namen (außer bei den Victory-Update-Quellen).
+  if (typeof PROJECT !== 'undefined' && PROJECT !== 'victory' && !/^(src|mandy)\./.test(key)) {
+    s = s.replace(/victory\.exe/g, 'leonida.exe').replace(/Victory/g, 'Mandy');
+  }
   return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
 }
 function applyI18n() {

@@ -403,3 +403,6 @@ body.running .play svg { fill: none; stroke: #fff; }
 .mandy-row .mandy-dir { flex: 1 1 220px; min-width: 0; margin: 0; }
 #mandyLog { max-height: 180px; }
 .tag.succ { color: #6fe0a6; border-color: rgba(80, 200, 140, .45); }
+
+body.p-mandy .only-victory, body.p-victory .only-mandy { display: none !important; }
+.lang.proj { margin-bottom: 10px; }
