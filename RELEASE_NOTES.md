@@ -1,5 +1,7 @@
-## LQID VI Launcher 1.2.1
+## LQID VI Launcher 1.3.0 – foxhound
 
-- **Mandy: preload progress reaches 100 %.** The pipeline-library step ("Bibliothek") stayed at 90 % although it had finished, because Mandy words that step differently from Victory. The launcher now reads Mandy's lines for it, and Mandy's short own precompile right before the game no longer leaves the bar hanging.
+- **Third project: foxhound** (readmet3xt-lab/foxhound). The project switch now has MANDY · VICTORY · FOX.
+- **foxhound in the launcher:** play with live log and progress, its own settings page (console profile, resolution incl. 3440×1440 and 4K, DLSS mode, frame generation 2×, game frame rate, DLSS model, light/reflection estimate, fog cap, heat haze, stats panel, advanced switches) – the launcher hands them to `play-foxhound.ps1` at every start.
+- Updates, previous version, rebuild and install/repair (Git, C++ tools, Rust, download, NVIDIA Streamline for DLSS + frame generation, build) work for foxhound too.
 
-**Deutsch:** Mandy: Der Vorlade-Balken blieb beim Schritt „Bibliothek“ auf 90 % stehen, obwohl er fertig war – jetzt läuft er bis 100 %.
+**Deutsch:** Drittes Projekt foxhound im Umschalter (MANDY · VICTORY · FOX): Spielen, eigene Einstellungen (werden beim Start mitgegeben), Updates, vorherige Version, Neu bauen und Installieren inkl. NVIDIA Streamline für DLSS und Frame Generation.
