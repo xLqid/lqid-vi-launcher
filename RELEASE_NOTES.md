@@ -1,6 +1,5 @@
-**LQID VI Launcher 1.1.2**
+## LQID VI Launcher 1.1.3
 
-- New switch under Settings → Advanced: **Hardware ray tracing (trial)** – Victory's new DXR ray tracing on the card's RT cores (`VICTORY_HW_RT`). It and the old shader ray tracing switch each other off.
+- No more GitHub login window. Git now runs without asking for credentials, so a deleted or private fork in the source scan is simply marked as unreachable instead of opening the sign-in prompt. Updates from the original Victory repo need no account.
 
----
-Neu unter Einstellungen → Erweitert: **Hardware-Raytracing (Test)** – Victorys neues Raytracing auf den RT-Kernen der Karte. Es und das alte Shader-Raytracing schalten sich gegenseitig aus.
+**Deutsch:** Kein GitHub-Login-Fenster mehr. Gelöschte oder private Forks beim Quellen-Scan werden still als „nicht erreichbar“ markiert, Updates brauchen kein Konto.

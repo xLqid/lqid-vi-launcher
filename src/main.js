@@ -140,7 +140,12 @@ ipcMain.handle('cfg:save', (_e, cfg) => {
 });
 
 // ------------------------------------------------------------ System
+// Public repos only: git must never open the GitHub login window (deleted or private forks answer 401).
+Object.assign(process.env, { GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GIT_ASKPASS: '', SSH_ASKPASS: '' });
+const GIT_NOAUTH = ['-c', 'credential.helper=', '-c', 'core.askPass='];
+const gitArgs = (cmd, args) => (cmd === 'git' ? [...GIT_NOAUTH, ...args] : args);
 function run(cmd, args, opts = {}) {
+  args = gitArgs(cmd, args);
   return new Promise((resolve) => {
     execFile(cmd, args, { windowsHide: true, encoding: 'utf8', maxBuffer: 8 << 20, ...opts }, (err, stdout, stderr) =>
       resolve({ code: err ? (err.code ?? 1) : 0, out: (stdout || '').trim(), err: (stderr || '').trim() }));
@@ -595,7 +600,7 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl) => {
   const stepRun = (id, label, cmd, args, cwd) => new Promise((resolve) => {
     send('inst:step', { id, state: 'run' });
     send('inst:log', `▸ ${label}`);
-    const p = spawn(cmd, args, { cwd, env, windowsHide: true });
+    const p = spawn(cmd, gitArgs(cmd, args), { cwd, env, windowsHide: true });
     pipeLines(p.stdout, 'inst:log'); pipeLines(p.stderr, 'inst:log');
     p.on('error', (e) => { send('inst:log', String(e)); resolve(1); });
     p.on('exit', (c) => resolve(c ?? 1));
@@ -707,7 +712,7 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
   updating = true;
   const step = (label, cmd, args) => new Promise((resolve) => {
     send('upd:log', `▸ ${label}`);
-    const p = spawn(cmd, args, { cwd: repo, windowsHide: true });
+    const p = spawn(cmd, gitArgs(cmd, args), { cwd: repo, windowsHide: true });
     pipeLines(p.stdout, 'upd:log'); pipeLines(p.stderr, 'upd:log');
     p.on('error', (e) => { send('upd:log', String(e)); resolve(1); });
     p.on('exit', (c) => resolve(c ?? 1));
