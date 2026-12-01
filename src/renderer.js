@@ -660,10 +660,9 @@ async function refreshMandy() {
   $('#inMandy').value = mandyDir();
   let st = {};
   try { st = await window.vi.mandy.state(mandyDir()); } catch { /* egal */ }
-  $('#mandyInfo').textContent = st.git ? t('mandy.have', { date: st.date ? fmtDate(st.date) : '–' }) + t(st.built ? 'mandy.built' : 'mandy.notBuilt') : t('mandy.none');
+  $('#mandyInfo').textContent = st.git ? t('mandy.have', { date: st.date ? fmtDate(st.date) : '–' })  : t('mandy.none');
   $('#btnMandyGet').textContent = t(st.git ? 'mandy.update' : 'mandy.get');
   $('#btnMandyGet').disabled = mandyBusy;
-  $('#btnMandyBuild').disabled = mandyBusy || !st.git;
   $('#btnMandyPlay').disabled = mandyBusy || !st.git;
 }
 async function mandyDo(fn) {
@@ -678,7 +677,6 @@ async function mandyDo(fn) {
 }
 $('#inMandy').onchange = (e) => { cfg.mandyDir = e.target.value.trim() || 'C:\\Dev\\Mandy'; save(); refreshMandy(); };
 $('#btnMandyGet').onclick = () => mandyDo(() => window.vi.mandy.get(mandyDir()));
-$('#btnMandyBuild').onclick = () => mandyDo(() => window.vi.mandy.build(mandyDir(), cfg.gameExe));
 $('#btnMandyPlay').onclick = async () => { const r = await window.vi.mandy.play(mandyDir()); toast(r.msg, r.ok ? 'ok' : 'err'); };
 $('#btnMandyWeb').onclick = () => window.vi.upd.open('https://github.com/ProjectLeonida/mandy');
 window.vi.on('mandy:log', (l) => appendLog($('#mandyLog'), l));

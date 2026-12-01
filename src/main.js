@@ -858,8 +858,8 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
 });
 
 // ------------------------------------------------------------ Projekt Mandy (eigenes Projekt, eigener Ordner)
-// Mandy (früher Project Leonida) baut mit Python aus dem eigenen Spiel nach Dokumente\Leonida und hat einen eigenen
-// Launcher. Der Launcher holt und aktualisiert es, startet den Bau und öffnet Mandys Launcher – Victory bleibt unberührt.
+// Mandy (früher Project Leonida) hat einen eigenen Launcher, der beim Start die Laufzeit baut und die Shader vorab
+// übersetzt. Dieser Launcher holt und aktualisiert Mandy und öffnet dessen Launcher – Victory bleibt unberührt.
 const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
 const MANDY_OUT = path.join(app.getPath('documents'), 'Leonida');
 let mandyBusy = false;
@@ -900,24 +900,6 @@ ipcMain.handle('mandy:get', async (_e, dir) => {
       c = await mandyRun('git', ['clone', '--recursive', MANDY_URL, dir], path.dirname(dir));
     }
     return c === 0 ? { ok: true, msg: M('mGot') } : { ok: false, msg: M('mGetFail') };
-  } finally { mandyBusy = false; }
-});
-ipcMain.handle('mandy:build', async (_e, dir, gameExe) => {
-  if (mandyBusy || game) return { ok: false, msg: M('stillRun') };
-  if (!fs.existsSync(path.join(dir, 'Build.bat'))) return { ok: false, msg: M('mMissing') };
-  mandyBusy = true;
-  try {
-    if (!(await mandyPython())) {
-      send('mandy:log', `▸ ${M('mPython')}`);
-      await mandyRun('winget', ['install', '--id', 'Python.Python.3.12', '-e', '--silent', '--scope', 'user', '--accept-source-agreements', '--accept-package-agreements'], dir);
-      if (!(await mandyPython())) return { ok: false, msg: M('mNoPython') };
-    }
-    const args = ['/d', '/c', 'Build.bat', '--no-tui'];
-    const gameDir = gameExe ? path.dirname(gameExe) : '';
-    if (gameDir && fs.existsSync(gameDir)) args.push('--game', gameDir);
-    send('mandy:log', `▸ ${M('mBuild', { out: MANDY_OUT })}`);
-    const c = await mandyRun('cmd.exe', args, dir, { ...toolEnv(), LEONIDA_NO_PAUSE: '1', PYTHONUNBUFFERED: '1' });
-    return c === 0 ? { ok: true, msg: M('mBuilt') } : { ok: false, msg: M('mBuildFail') };
   } finally { mandyBusy = false; }
 });
 ipcMain.handle('mandy:play', async (_e, dir) => {

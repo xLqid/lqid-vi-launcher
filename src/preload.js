@@ -20,7 +20,7 @@ contextBridge.exposeInMainWorld('vi', {
   inst: { check: (d) => ipcRenderer.invoke('inst:check', d), run: (d, src, pin) => ipcRenderer.invoke('inst:run', d, src, pin) },
   game: { play: (c) => ipcRenderer.invoke('game:play', c), stop: () => ipcRenderer.invoke('game:stop'), fullscreen: (d) => ipcRenderer.invoke('game:fullscreen', d) },
   self: { check: () => ipcRenderer.invoke('self:check'), install: () => ipcRenderer.invoke('self:install'), page: () => ipcRenderer.invoke('self:page') },
-  mandy: { state: (dir) => ipcRenderer.invoke('mandy:state', dir), get: (dir) => ipcRenderer.invoke('mandy:get', dir), build: (dir, gameExe) => ipcRenderer.invoke('mandy:build', dir, gameExe), play: (dir) => ipcRenderer.invoke('mandy:play', dir) },
+  mandy: { state: (dir) => ipcRenderer.invoke('mandy:state', dir), get: (dir) => ipcRenderer.invoke('mandy:get', dir), play: (dir) => ipcRenderer.invoke('mandy:play', dir) },
   upd: { check: (repo, sources) => ipcRenderer.invoke('upd:check', { repo, sources }), run: (repo, branch, source, ff) => ipcRenderer.invoke('upd:run', { repo, branch, source, ff }), scan: (known, repo) => ipcRenderer.invoke('src:scan', known, repo), open: (u) => ipcRenderer.send('sys:open', u), build: (repo) => ipcRenderer.invoke('victory:build', repo), history: (repo) => ipcRenderer.invoke('upd:history', repo), rollback: (repo, full) => ipcRenderer.invoke('upd:rollback', { repo, full }) },
   on: (ch, fn) => ipcRenderer.on(ch, (_e, d) => fn(d)),
 });
