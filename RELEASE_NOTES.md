@@ -1,7 +1,5 @@
-## LQID VI Launcher 1.3.0 – foxhound
+## LQID VI Launcher 1.3.1
 
-- **Third project: foxhound** (readmet3xt-lab/foxhound). The project switch now has MANDY · VICTORY · FOX.
-- **foxhound in the launcher:** play with live log and progress, its own settings page (console profile, resolution incl. 3440×1440 and 4K, DLSS mode, frame generation 2×, game frame rate, DLSS model, light/reflection estimate, fog cap, heat haze, stats panel, advanced switches) – the launcher hands them to `play-foxhound.ps1` at every start.
-- Updates, previous version, rebuild and install/repair (Git, C++ tools, Rust, download, NVIDIA Streamline for DLSS + frame generation, build) work for foxhound too.
+- **foxhound removed.** The project switch is back to MANDY · VICTORY. If foxhound was selected, the launcher opens on Mandy.
 
-**Deutsch:** Drittes Projekt foxhound im Umschalter (MANDY · VICTORY · FOX): Spielen, eigene Einstellungen (werden beim Start mitgegeben), Updates, vorherige Version, Neu bauen und Installieren inkl. NVIDIA Streamline für DLSS und Frame Generation.
+**Deutsch:** foxhound ist wieder raus – der Umschalter hat nur noch MANDY und VICTORY. War foxhound gewählt, startet der Launcher mit Mandy.

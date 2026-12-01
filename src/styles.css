@@ -404,6 +404,5 @@ body.running .play svg { fill: none; stroke: #fff; }
 #mandyLog { max-height: 180px; }
 .tag.succ { color: #6fe0a6; border-color: rgba(80, 200, 140, .45); }
 
-body:not(.p-victory) .only-victory, body:not(.p-mandy) .only-mandy, body:not(.p-foxhound) .only-foxhound { display: none !important; }
-#projSeg button { font-size: 11px; letter-spacing: .5px; }
+body.p-mandy .only-victory, body.p-victory .only-mandy { display: none !important; }
 .lang.proj { margin-bottom: 10px; }

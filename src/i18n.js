@@ -1,8 +1,8 @@
 // LQID VI Launcher – Übersetzungen (Deutsch / English)
 const I18N = {
   de: {
-    'set.subFox': 'Der Launcher gibt diese Einstellungen foxhound bei jedem Start mit – gespeichert wird sofort, gültig ab dem nächsten Start.', 'nav.proj': 'Projekt', 'proj.switched': 'Projekt: {p}', 'tile.rt': 'Raytracing an',
-    'gfx.fPreloadH': 'Vor jedem Start: Shader übersetzen und alle Pipelines früherer Läufe bauen (foxhound macht das immer komplett) · Aus: sofort starten, mehr Ruckler', 'opt.mAuto': 'Standard', 'opt.mAll': 'Alles', 'gfx.mPreloadH': 'Standard: vor jedem Start alle Shader + die zuletzt genutzten Pipelines · Alles: zusätzlich ALLE je gesehenen Pipelines (dauert länger, weniger Ruckler) · Aus: sofort starten',
+    'nav.proj': 'Projekt', 'proj.switched': 'Projekt: {p}', 'tile.rt': 'Raytracing an',
+    'opt.mAuto': 'Standard', 'opt.mAll': 'Alles', 'gfx.mPreloadH': 'Standard: vor jedem Start alle Shader + die zuletzt genutzten Pipelines · Alles: zusätzlich ALLE je gesehenen Pipelines (dauert länger, weniger Ruckler) · Aus: sofort starten',
     'pre.m_auto': '▸ Vorladen: alle Shader und die zuletzt genutzten Pipelines (Mandy-Standard)', 'pre.m_all': '▸ Vorladen: alle Shader und ALLE bekannten Pipelines, danach das Spiel', 'pre.m_off': '▸ Vorladen aus – das Spiel startet sofort (mehr Ruckler)',
     'nav.play': 'Spielen', 'nav.gfx': 'Einstellungen', 'nav.inst': 'Victory installieren',
     'src.title': 'Update-Quelle', 'src.scan': 'Quellen aktualisieren', 'src.scanning': 'aktualisiere …', 'src.auto': 'Automatisch – beste Quelle', 'src.autoH': 'Original, solange es erreichbar ist – sonst der beste Fork',
@@ -64,8 +64,8 @@ const I18N = {
     'ago.m': 'vor {n} Min.', 'ago.h': 'vor {n} Std.', 'ago.d': 'vor {n} Tagen', 'dur.m': '{m}:{s} Min.', 'dur.s': '{s} Sek.',
   },
   en: {
-    'set.subFox': 'The launcher hands these settings to foxhound at every start – saved at once, used from the next start.', 'nav.proj': 'Project', 'proj.switched': 'Project: {p}', 'tile.rt': 'Ray tracing on',
-    'gfx.fPreloadH': 'Before each start: translate shaders and build every pipeline of earlier runs (foxhound always does it all) · Off: start at once, more stutter', 'opt.mAuto': 'Standard', 'opt.mAll': 'Everything', 'gfx.mPreloadH': 'Standard: before each start every shader + the pipelines used last · Everything: also EVERY pipeline ever seen (takes longer, fewer stutters) · Off: start at once',
+    'nav.proj': 'Project', 'proj.switched': 'Project: {p}', 'tile.rt': 'Ray tracing on',
+    'opt.mAuto': 'Standard', 'opt.mAll': 'Everything', 'gfx.mPreloadH': 'Standard: before each start every shader + the pipelines used last · Everything: also EVERY pipeline ever seen (takes longer, fewer stutters) · Off: start at once',
     'pre.m_auto': '▸ Preload: every shader and the pipelines used last (Mandy default)', 'pre.m_all': '▸ Preload: every shader and EVERY known pipeline, then the game', 'pre.m_off': '▸ Preload off – the game starts at once (more stutter)',
     'nav.play': 'Play', 'nav.gfx': 'Settings', 'nav.inst': 'Install Victory',
     'src.title': 'Update source', 'src.scan': 'Refresh sources', 'src.scanning': 'refreshing …', 'src.auto': 'Automatic – best source', 'src.autoH': 'The original while it is reachable – otherwise the best fork',
@@ -129,12 +129,9 @@ const I18N = {
 };
 let LANG = 'de';
 function t(key, vars = {}) {
-  if (key === 'set.sub' && typeof PROJECT !== 'undefined' && PROJECT === 'foxhound') key = 'set.subFox';
   let s = (I18N[LANG] && I18N[LANG][key]) ?? I18N.de[key] ?? key;
   // Für Mandy dieselben Texte – nur mit Mandys Namen (außer bei den Victory-Update-Quellen).
-  if (typeof PROJECT !== 'undefined' && PROJECT === 'foxhound' && !/^(src|mandy)\./.test(key)) {
-    s = s.replace(/Victorys/g, 'foxhounds').replace(/Victory/g, 'foxhound');
-  } else if (typeof PROJECT !== 'undefined' && PROJECT !== 'victory' && !/^(src|mandy)\./.test(key)) {
+  if (typeof PROJECT !== 'undefined' && PROJECT !== 'victory' && !/^(src|mandy)\./.test(key)) {
     s = s.replace(/victory\.exe/g, 'leonida.exe').replace(/Victory/g, 'Mandy');
   }
   return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
