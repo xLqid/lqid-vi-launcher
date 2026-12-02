@@ -41,7 +41,20 @@ function saveBounds() {
 const EXE_FILE = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 const EXE_DIR = path.dirname(EXE_FILE);
 // Victory-Ordner: der Ordner des Launchers, wenn er in Victory liegt – sonst der Standard des Installers.
-const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.existsSync(path.join(d, 'scripts', 'play-foxhound.ps1'));
+const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.existsSync(path.join(d, '.darner-root')) || fs.existsSync(path.join(d, 'scripts', 'play-foxhound.ps1'));
+// Darner (codeberg.org/TrustNo1-Coder/Darner) ist Victory unter neuem Namen: gleiches F1-Menü, gleiche Skripte,
+// nur DARNER_ statt VICTORY_, darner.exe, crates/darner-*. Der Launcher nimmt intern weiter die VICTORY_-Namen und
+// übersetzt beim Lesen/Schreiben der Einstellungen und beim Start.
+const isDarner = (d) => !!d && fs.existsSync(path.join(d, '.darner-root'));
+const DARNER_URL = 'https://codeberg.org/TrustNo1-Coder/Darner.git';
+const DARNER_LOGS = path.join(LOCAL, 'darner', 'logs');
+function fl(d) {
+  return isDarner(d)
+    ? { name: 'darner', P: 'DARNER', exe: 'darner.exe', crate: 'darner', settings: 'darner-settings.txt', home: path.join(LOCAL, 'darner'), logs: DARNER_LOGS }
+    : { name: 'victory', P: 'VICTORY', exe: 'victory.exe', crate: 'victory', settings: 'victory-settings.txt', home: path.join(LOCAL, 'victory'), logs: VICTORY_LOGS };
+}
+const toV = (k) => k.replace(/^DARNER_/, 'VICTORY_');   // Darner → interne Namen
+const toD = (dir, k) => (isDarner(dir) ? k.replace(/^VICTORY_/, 'DARNER_') : k);
 const DEFAULTS = {
   victoryDir: isVictory(EXE_DIR) ? EXE_DIR : 'C:\\Dev\\VIctory-NVIDIA',
   gameExe: '',
@@ -56,7 +69,7 @@ let LANG = 'de';
 const MSG = {
   running:   ['Das Spiel läuft bereits.', 'The game is already running.'],
   updFirst:  ['Erst das Update abschließen.', 'Finish the update first.'],
-  outside:   ['victory.exe läuft schon (außerhalb des Launchers).', 'victory.exe is already running (outside the launcher).'],
+  outside:   ['Das Spiel läuft schon (außerhalb des Launchers).', 'The game is already running (outside the launcher).'],
   noScript:  ['scripts\\play-nvidia.ps1 nicht im Victory-Ordner gefunden.', 'scripts\\play-nvidia.ps1 not found in the Victory folder.'],
   noGame:    ['Spiel-EXE nicht gefunden.', 'Game EXE not found.'],
   noGit:     ['Kein Git-Ordner', 'Not a Git folder'],
@@ -189,7 +202,7 @@ ipcMain.handle('sys:check', (_e, cfg) => {
     victory: fs.existsSync(path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1')),
     game: fs.existsSync(cfg.gameExe),
     dlssFiles: fs.existsSync(path.join(cfg.victoryDir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
-    built: fs.existsSync(path.join(cfg.victoryDir, 'target', 'release', 'victory.exe')),
+    built: fs.existsSync(path.join(cfg.victoryDir, 'target', 'release', fl(cfg.victoryDir).exe)),
   };
 });
 // Banner-Bild in den eigenen Ordner kopieren, damit es bleibt, auch wenn das Original gelöscht wird.
@@ -216,6 +229,7 @@ ipcMain.handle('sys:fingerprint', async (_e, repo) => {
   // der Übersetzer, shader_cache.rs, Cargo.lock und die Rust-Version. Andere Updates behalten den Cache.
   const TRANSLATOR = isMandy(repo)
     ? ['d3d12/crates', 'd3d12/Cargo.lock', 'd3d12/rust-toolchain.toml']
+    : isDarner(repo) ? ['crates/darner-shader', 'crates/darner-gpu/src/shader_cache.rs', 'Cargo.lock', 'rust-toolchain.toml']
     : ['crates/victory-shader', 'crates/victory-gpu/src/shader_cache.rs', 'Cargo.lock', 'rust-toolchain.toml'];
   const head = (await run('git', ['-C', repo, 'log', '-1', '--format=%h', '--', ...TRANSLATOR])).out || '';
   let driver = (await run('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'])).out.split(/\r?\n/)[0].trim();
@@ -226,14 +240,15 @@ ipcMain.handle('sys:fingerprint', async (_e, repo) => {
   return { victory: head, driver };
 });
 // ------------------------------------------------------------ F1-Menü-Datei (gemeinsam mit Victory)
-const menuFile = (dir) => (isMandy(dir) ? path.join(dir, 'd3d12', 'leonida-settings.txt') : path.join(dir, 'victory-settings.txt'));
-ipcMain.handle('sys:mnk', (_e, dir) => fs.existsSync(path.join(dir, 'crates', 'victory-hle', 'src', 'modules', 'mnk.rs')));
+const menuFile = (dir) => (isMandy(dir) ? path.join(dir, 'd3d12', 'leonida-settings.txt') : path.join(dir, fl(dir).settings));
+const hasMnk = (dir) => fs.existsSync(path.join(dir, 'crates', `${fl(dir).crate}-hle`, 'src', 'modules', 'mnk.rs'));
+ipcMain.handle('sys:mnk', (_e, dir) => hasMnk(dir));
 ipcMain.handle('menu:read', (_e, dir) => {
   const out = {};
   try {
     for (const line of fs.readFileSync(menuFile(dir), 'utf8').split(/\r?\n/)) {
-      const mm = line.match(/^\s*((?:VICTORY|LEONIDA)_[A-Z0-9_]+)\s*=(.*)$/);
-      if (mm) out[mm[1]] = mm[2].trim();
+      const mm = line.match(/^\s*((?:VICTORY|LEONIDA|DARNER)_[A-Z0-9_]+)\s*=(.*)$/);
+      if (mm) out[toV(mm[1])] = mm[2].trim();
     }
   } catch { /* noch keine Datei */ }
   return out;
@@ -242,9 +257,9 @@ ipcMain.handle('menu:write', (_e, { dir, values }) => {
   const file = menuFile(dir);
   let lines = [];
   try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { /* neu */ }
-  const left = { ...values };
+  const left = Object.fromEntries(Object.entries(values).map(([k, v]) => [toD(dir, k), v]));
   lines = lines.map((line) => {
-    const mm = line.match(/^\s*((?:VICTORY|LEONIDA)_[A-Z0-9_]+)\s*=/);
+    const mm = line.match(/^\s*((?:VICTORY|LEONIDA|DARNER)_[A-Z0-9_]+)\s*=/);
     if (mm && mm[1] in left) { const v = left[mm[1]]; delete left[mm[1]]; return `${mm[1]}=${v}`; }
     return line;
   });
@@ -260,7 +275,7 @@ ipcMain.handle('menu:reset', (_e, dir) => {
 });
 
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
-ipcMain.on('sys:logs', (_e, project) => { const d = project === 'victory' ? VICTORY_LOGS : MANDY_LOGS; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+ipcMain.on('sys:logs', (_e, project, dir) => { const d = project === 'victory' ? fl(dir || '').logs : MANDY_LOGS; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
   const r = kind === 'file'
@@ -273,7 +288,7 @@ ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
 
 async function victoryRunning() {
   const r = await run('tasklist', ['/NH', '/FO', 'CSV']);
-  return /"(victory|leonida|leonida_sm)\.exe"/i.test(r.out);
+  return /"(victory|darner|leonida|leonida_sm)\.exe"/i.test(r.out);
 }
 
 // ------------------------------------------------------------ Spielen
@@ -285,6 +300,7 @@ function ps(file, args, cwd, env) {
 // victory-settings.txt steht – deshalb kommt der Pfad dort hinein (auch für Neustarts aus dem F1-Menü).
 // Aus: Pfad wieder leeren, sonst bliebe die Steuerung trotzdem an.
 function syncMnk(dir) {
+  if (isDarner(dir)) return;   // Darners play-nvidia.ps1 richtet Maus+Tastatur selbst ein (bindings.ini in %LOCALAPPDATA%\darner)
   try {
     const file = menuFile(dir);
     const menu = fs.readFileSync(file, 'utf8');
@@ -336,12 +352,12 @@ function newestSource(dir) {
   return newest;
 }
 function needsBuild(dir) {
-  const exe = path.join(dir, 'target', 'release', 'victory.exe');
+  const exe = path.join(dir, 'target', 'release', fl(dir).exe);
   try { return newestSource(dir) > fs.statSync(exe).mtimeMs + 1000; } catch { return true; }
 }
 function cargoBuild(dir, ch) {
   return new Promise((resolve) => {
-    const p = spawn('cargo', ['build', '--release', '--locked', '-p', 'victory'], { cwd: dir, env: toolEnv(), windowsHide: true });
+    const p = spawn('cargo', ['build', '--release', '--locked', '-p', fl(dir).crate], { cwd: dir, env: toolEnv(), windowsHide: true });
     pipeLines(p.stdout, ch); pipeLines(p.stderr, ch);
     p.on('error', (e) => { send(ch, String(e)); resolve(1); });
     p.on('exit', (c) => resolve(c ?? 1));
@@ -354,15 +370,15 @@ function cargoBuild(dir, ch) {
 function startGame(cfg, what) {
   const dir = cfg.victoryDir;
   const play = path.join(dir, 'scripts', 'play-nvidia.ps1');
-  const script = (() => { try { return fs.readFileSync(path.join(dir, 'scripts', 'play-foxhound.ps1'), 'utf8'); } catch { return ''; } })();
+  const script = (() => { try { return fs.readFileSync(path.join(dir, 'scripts', isDarner(dir) ? 'play-nvidia.ps1' : 'play-foxhound.ps1'), 'utf8'); } catch { return ''; } })();
   const restartFile = path.join(dir, 'lqid-restart.txt');
   try { fs.unlinkSync(restartFile); } catch { /* keine */ }
   const a = ['-Exe', cfg.gameExe];
   if (what === 'preload') a.push('-Preload');
   if (script.includes('NoPreloadWindow')) a.push('-NoPreloadWindow');
-  if (script.includes('$More')) a.push('-More', `VICTORY_LQID_RESTART=${restartFile}`);
+  if (script.includes('$More')) a.push('-More', `${fl(dir).P}_LQID_RESTART=${restartFile}`);
   const env = { ...process.env };
-  if (what === 'clear-shaders') env.VICTORY_CLEAR_SHADERS = '1';
+  if (what === 'clear-shaders') env[`${fl(dir).P}_CLEAR_SHADERS`] = '1';
   game = ps(play, a, dir, env);
   pipeLines(game.stdout, 'game:log'); pipeLines(game.stderr, 'game:log');
   game.on('exit', (code) => {
@@ -678,7 +694,7 @@ ipcMain.handle('src:scan', async (_e, known, repo) => {
 ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(url)) shell.openExternal(url); });
 
 // LQID-Anpassungen: je Victory-Variante ein passender Patch (die Varianten haben verschiedenen Code).
-const LQID_PATCHES = { 'trustno1-coder/VIctory-NVIDIA': 'lqid-victory.patch', 'Kemerd/VIctory-NVIDIA-RT': 'lqid-kemerd.patch' };
+const LQID_PATCHES = { 'TrustNo1-Coder/Darner': 'lqid-darner.patch', 'trustno1-coder/VIctory-NVIDIA': 'lqid-victory.patch', 'Kemerd/VIctory-NVIDIA-RT': 'lqid-kemerd.patch' };
 function patchTmp(name) {
   const tmp = path.join(os.tmpdir(), name);
   // Immer mit LF-Zeilenenden (Victorys Dateien haben LF; ein Patch mit CRLF passt sonst nie).
@@ -686,10 +702,11 @@ function patchTmp(name) {
   return tmp;
 }
 // Stand der Anpassungen im Code: aktuell (strict) oder irgendeine ältere LQID-Version.
-const LQID_MARKS = ['LQID-PATCH 5', 'LQID: Shift sprints (A), Space jumps (X)'];
+const LQID_MARKS = ['LQID-PATCH 5', 'LQID-PATCH D1', 'LQID: Shift sprints (A), Space jumps (X)'];
 function lqidIn(repo, any = false) {
   let src = '';
-  for (const f of [['crates', 'victory-hle', 'src', 'modules', 'gameinput.rs'], ['crates', 'victory-gpu', 'src', 'host', 'menu.rs']]) {
+  const c = fl(repo).crate;
+  for (const f of [['crates', `${c}-hle`, 'src', 'modules', 'gameinput.rs'], ['crates', `${c}-gpu`, 'src', 'host', 'menu.rs']]) {
     try { src += fs.readFileSync(path.join(repo, ...f), 'utf8'); } catch { /* fehlt */ }
   }
   return LQID_MARKS.some((m) => src.includes(m)) || (any && (src.includes('fn fallback_driving') || src.includes('LQID-PATCH')));
@@ -705,7 +722,7 @@ async function ensureLqid(repo, ch) {
     await git(repo, ['checkout', '--', '.']);
   }
   send(ch, `▸ ${M('lqidAdd')}`);
-  for (const name of [...new Set(Object.values(LQID_PATCHES))]) {
+  for (const name of isDarner(repo) ? ['lqid-darner.patch'] : [...new Set(Object.values(LQID_PATCHES))].filter((n) => n !== 'lqid-darner.patch')) {
     const f = patchTmp(name);
     if ((await run('git', ['-C', repo, 'apply', '--check', '--whitespace=nowarn', f])).code !== 0) continue;
     if ((await run('git', ['-C', repo, 'apply', '--whitespace=nowarn', f])).code === 0 && lqidIn(repo)) { send(ch, `✓ ${M('lqidThere')}`); return true; }
@@ -741,7 +758,7 @@ ipcMain.handle('upd:check', async (_e, { repo, sources }) => {
 });
 
 // ------------------------------------------------------------ Victory installieren
-const REPO_URL = 'https://github.com/trustno1-coder/VIctory-NVIDIA';
+const REPO_URL = DARNER_URL;   // Victory heißt jetzt Darner (Codeberg)
 const HOME = os.homedir();
 const PF = process.env.ProgramFiles || 'C:\\Program Files';
 const PF86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
@@ -772,7 +789,7 @@ async function instState(dir, project) {
     rust: await has('cargo', ['--version']),
     repo: fs.existsSync(path.join(dir, '.git')),
     dlss: fs.existsSync(path.join(dir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
-    built: fs.existsSync(path.join(dir, 'target', 'release', 'victory.exe')),
+    built: fs.existsSync(path.join(dir, 'target', 'release', fl(dir).exe)),
     lqid: lqidIn(dir),
   };
 }
@@ -834,7 +851,7 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project) => {
     // 7) Bauen
     const b = mandy
       ? await stepRun('build', M('build'), 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(dir, 'd3d12', 'scripts', 'build-nvidia.ps1')], path.join(dir, 'd3d12'))
-      : await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory'], dir);
+      : await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', fl(dir).crate], dir);
     if (b !== 0) return fail('build', M('fail'));
     done('build', true);
     updating = false;
@@ -867,7 +884,7 @@ ipcMain.handle('victory:build', async (_e, repo) => {
   await ensureLqid(repo, 'upd:log');
   send('upd:log', `▸ ${M('build')}`);
   const code = await new Promise((resolve) => {
-    const p = spawn('cargo', ['build', '--release', '--locked', '-p', 'victory'], { cwd: repo, env: toolEnv(), windowsHide: true });
+    const p = spawn('cargo', ['build', '--release', '--locked', '-p', fl(repo).crate], { cwd: repo, env: toolEnv(), windowsHide: true });
     pipeLines(p.stdout, 'upd:log'); pipeLines(p.stderr, 'upd:log');
     p.on('error', (e) => { send('upd:log', String(e)); resolve(1); });
     p.on('exit', (c) => resolve(c ?? 1));
@@ -962,7 +979,7 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
   }
   // Hat Victory die offizielle Maus+Tastatur, geht die Maus auch ohne LQID-Extras: Update dann behalten
   // (nur Fahrmodus, Mausrad und Anzeige fehlen, bis der Launcher passende Extras mitbringt).
-  const officialMouse = fs.existsSync(path.join(repo, 'crates', 'victory-hle', 'src', 'modules', 'mnk.rs'));
+  const officialMouse = hasMnk(repo);
   if (!lqid && officialMouse) send('upd:log', `! ${M('lqidSkip')}`);
   if (!lqid && hadLqid && prev && !officialMouse) {
     // zurück auf den alten Stand samt eigener Änderungen
@@ -973,7 +990,7 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
     updating = false;
     return { ok: false, msg: M('lqidBack'), undone: true };
   }
-  if (code === 0) code = await step(M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory']);
+  if (code === 0) code = await step(M('build'), 'cargo', ['build', '--release', '--locked', '-p', fl(repo).crate]);
   updating = false;
   return { ok: code === 0, msg: code === 0 ? M('done') : M('fail') };
 });

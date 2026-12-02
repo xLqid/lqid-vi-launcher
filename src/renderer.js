@@ -7,6 +7,7 @@ const OPTIONS = {
   mandyPreload: [['auto', '@opt.mAuto'], ['all', '@opt.mAll'], ['off', '@opt.off']],
 };
 const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
+const DARNER_URL = 'https://codeberg.org/TrustNo1-Coder/Darner.git';
 // Ordner des gewählten Projekts (Mandy oder Victory)
 const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
@@ -245,6 +246,8 @@ function renderTitleStatus() {
 // ------------------------------------------------------------ Update-Quellen
 const icoOpen = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 function sourceOrder() {
+  // Victory heißt jetzt Darner und liegt auf Codeberg – die einzige Quelle.
+  if (PROJECT === 'victory') return [{ id: 'TrustNo1-Coder/Darner', url: DARNER_URL, web: 'https://codeberg.org/TrustNo1-Coder/Darner', branch: 'main', original: true }];
   if (PROJECT !== 'victory') return [{ id: 'ProjectLeonida/mandy', url: MANDY_URL, web: 'https://github.com/ProjectLeonida/mandy', branch: 'main', original: true }];
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
   if (!list.length) return [];
@@ -281,7 +284,7 @@ function renderSources() {
   $('#srcInfo').textContent = cfg.sourcesAt ? (cfg.sourcesApi === false ? t('src.offlineApi') : cfg.sourcesGone ? t('src.goneInfo', { ago: ago(new Date(cfg.sourcesAt).toISOString()) }) : t('src.when', { ago: ago(new Date(cfg.sourcesAt).toISOString()) })) : '';
 }
 async function scanSources() {
-  if (PROJECT !== 'victory') return;
+  return;   // Darner hat nur eine Quelle (Codeberg)
   $('#btnScan').disabled = true; $('#srcInfo').textContent = t('src.scanning');
   try {
     const r = await window.vi.upd.scan(cfg.sources || [], cfg.victoryDir);
@@ -490,7 +493,7 @@ function parsePreload(line) {
   else if ((m = line.match(/(\d+) pipelines through the pipeline library/))) preStep(3, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+) into the pipeline library/))) { if (pre.step !== 3) preStep(3, +m[2]); pre.done = +m[1]; pre.total = +m[2]; }
   else if (/in the pipeline library, written in|pipeline library (?:is|was) not written/.test(line)) { pre.finished = true; renderPre(); setTimeout(() => { if (pre.finished) { pre.active = false; renderPre(); } }, 6000); return; }
-  else if (/Shaders preloaded in|The preload stopped|preload did not start/.test(line) || (PROJECT !== 'victory' && (/Preload of all known pipelines done/.test(line) || (pre.step === 2 && pre.total === 0 && /\d+ made in [\d.]+ s/.test(line))))) {
+  else if (/Shaders preloaded in|The preload stopped|preload did not start|^Preload (?:done|skipped|ended).* Starting the game/.test(line) || (PROJECT !== 'victory' && (/Preload of all known pipelines done/.test(line) || (pre.step === 2 && pre.total === 0 && /\d+ made in [\d.]+ s/.test(line))))) {
     if (/Shaders preloaded in/.test(line) && pendingFp) { cfg.lastPreload = { ...pendingFp, v: 2 }; delete cfg.preloadDismissed; save(); pendingFp = null; }
     pre.finished = true; renderPre();
     setTimeout(() => { pre.active = false; renderPre(); }, 6000);
@@ -581,7 +584,7 @@ window.vi.on('game:exit', (code) => {
   appendLog($('#gameLog'), code === 0 || code === null ? t('msg.ended') : t('msg.endedCode', { c: code }));
   if (upd?.ok && upd.behind > 0) openDialog();
 });
-$('#btnLogs').onclick = () => window.vi.sys.logs(PROJECT);
+$('#btnLogs').onclick = () => window.vi.sys.logs(PROJECT, pdir());
 $('#btnFull').onclick = async () => { const ok = await window.vi.game.fullscreen(pdir()); toast(ok ? t('msg.fullOk') : t('msg.fullMissing'), ok ? '' : 'err'); };
 $('#btnGraphics').onclick = () => window.vi.sys.graphics();
 
@@ -650,6 +653,9 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
     const fp = await window.vi.sys.fingerprint(cfg.victoryDir);
     cfg.lastPreload = { victory: fp.victory, driver: cfg.lastPreload.driver || fp.driver, v: 2 }; save();
   }
+  // Victory → Darner: einmalig auf C:\Dev\Darner umstellen (der alte Victory-Ordner bleibt liegen) und Maus+Tastatur
+  // dort wieder einschalten.
+  if (cfg.darnerMig !== 1) { cfg.victoryOld = cfg.victoryDir; cfg.victoryDir = 'C:\\Dev\\Darner'; cfg.mnkMig = 0; cfg.darnerMig = 1; save(); }
   PROJECT = cfg.project === 'victory' ? 'victory' : 'mandy';
   if (!cfg.mandyPreload) { cfg.mandyPreload = 'auto'; save(); }
   applyProject();
@@ -699,7 +705,7 @@ function applyProject() {
   document.body.classList.toggle('p-mandy', PROJECT !== 'victory');
   document.body.classList.toggle('p-victory', PROJECT === 'victory');
   $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
-  $('#heroKicker').textContent = PROJECT === 'victory' ? 'VIctory-NVIDIA' : 'Mandy · Project Leonida';
+  $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : 'Mandy · Project Leonida';
 }
 async function setProject(p) {
   if (p === PROJECT) return;
@@ -715,6 +721,6 @@ async function setProject(p) {
   await refreshSystem();
   checkInst();
   checkUpdates();
-  toast(t('proj.switched', { p: PROJECT === 'victory' ? 'Victory' : 'Mandy' }), 'ok');
+  toast(t('proj.switched', { p: PROJECT === 'victory' ? 'Darner' : 'Mandy' }), 'ok');
 }
 $$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));

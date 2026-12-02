@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('vi', {
     fingerprint: (repo) => ipcRenderer.invoke('sys:fingerprint', repo),
     check: (c) => ipcRenderer.invoke('sys:check', c),
     graphics: () => ipcRenderer.send('sys:graphics'),
-    logs: (project) => ipcRenderer.send('sys:logs', project),
+    logs: (project, dir) => ipcRenderer.send('sys:logs', project, dir),
     folder: (p) => ipcRenderer.send('sys:folder', p),
     pick: (kind, current) => ipcRenderer.invoke('dlg:pick', { kind, current }),
     image: (p) => ipcRenderer.invoke('img:load', p),

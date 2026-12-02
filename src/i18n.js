@@ -133,6 +133,9 @@ function t(key, vars = {}) {
   // Für Mandy dieselben Texte – nur mit Mandys Namen (außer bei den Victory-Update-Quellen).
   if (typeof PROJECT !== 'undefined' && PROJECT !== 'victory' && !/^(src|mandy)\./.test(key)) {
     s = s.replace(/victory\.exe/g, 'leonida.exe').replace(/Victory/g, 'Mandy');
+  } else if (!/^(src|mandy)\./.test(key)) {
+    // Victory heißt jetzt Darner.
+    s = s.replace(/victory\.exe/g, 'darner.exe').replace(/VIctory-NVIDIA/g, 'Darner').replace(/Victorys/g, 'Darners').replace(/Victory/g, 'Darner');
   }
   return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] ?? ''));
 }
