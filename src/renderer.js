@@ -5,11 +5,13 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const OPTIONS = {
   preloadMode: [['auto', '@opt.autoLong'], ['always', '@opt.always'], ['off', '@opt.off']],
   mandyPreload: [['auto', '@opt.mAuto'], ['all', '@opt.mAll'], ['off', '@opt.off']],
+  foxPreload: [['auto', '@opt.mAuto'], ['off', '@opt.off']],
 };
 const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
 const DARNER_URL = 'https://codeberg.org/TrustNo1-Coder/Darner.git';
 // Ordner des gewählten Projekts (Mandy oder Victory)
-const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
+const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : PROJECT === 'foxhound' ? (cfg.foxDir || 'C:\\Dev\\foxhound') : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
+const FOX_URL = 'https://github.com/readmet3xt-lab/foxhound.git';
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
 const label = (key, v) => tr((OPTIONS[key].find(([k]) => String(k) === String(v)) || [, String(v)])[1]);
 const LOC = () => (LANG === 'en' ? 'en-GB' : 'de-DE');
@@ -25,6 +27,7 @@ let pendingFp = null;      // Fingerabdruck des laufenden Preloads
 // Meldungen aus dem Hauptprozess nennen „Victory“ – hier mit dem Namen des gewählten Projekts.
 function brand(s) {
   s = String(s);
+  if (PROJECT === 'foxhound') return s.replace(/Victorys/g, 'foxhounds').replace(/Victory(?!-NVIDIA)/g, 'foxhound');
   return PROJECT === 'mandy'
     ? s.replace(/victory\.exe/g, 'leonida.exe').replace(/Victorys/g, 'Mandys').replace(/Victory/g, 'Mandy')
     : s.replace(/Victorys/g, 'Darners').replace(/Victory(?!-NVIDIA)/g, 'Darner');
@@ -149,6 +152,17 @@ function syncSettings() {
     row.classList.toggle('dis', !!(it.dependsOn && !it.dependsOn[1](mv(it.dependsOn[0]))));
   });
   // Startseite
+  if (PROJECT === 'foxhound') {
+    const seriesS = mv('FOX_CONSOLE') === 'series-s', dl = mv('FOX_DLSS'), fg = mv('FOX_FRAMEGEN') === '1' && dl !== 'off';
+    $('#tProfile').textContent = optLabel('FOX_CONSOLE', mv('FOX_CONSOLE'));
+    $('#tRes').textContent = seriesS ? '720p' : optLabel('FOX_RES', mv('FOX_RES'));
+    $('#tDlss').textContent = optLabel('FOX_DLSS', dl);
+    $('#tFg').textContent = fg ? '2×' : t('tile.off');
+    $('#tFgType').textContent = fg ? 'NVIDIA DLSS' : t('tile.disabled');
+    $('#tFps').textContent = mv('FOX_FPS') || '30';
+    $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, dl === 'off' ? t('hero.noDlss') : `DLSS ${$('#tDlss').textContent}`, fg ? t('hero.fg', { x: '2×' }) : null].filter(Boolean).join('  ·  ');
+    return;
+  }
   if (PROJECT !== 'victory') {
     const seriesS = mv('LEONIDA_MENU_CONSOLE') === 'series-s';
     const up = mv('LEONIDA_UPSCALE'), sc = mv('LEONIDA_RENDER_SCALE'), fgv = mv('LEONIDA_FRAME_GEN'), cap = mv('LEONIDA_FPS_CAP');
@@ -202,7 +216,7 @@ $('#btnReset').onclick = async () => {
 // Pfade
 function bindPaths() {
   $('#inVictory').value = pdir(); $('#inGame').value = cfg.gameExe;
-  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else cfg.mandyDir = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
+  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else if (PROJECT === 'foxhound') cfg.foxDir = v; else cfg.mandyDir = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
   $('#inGame').onchange = (e) => { cfg.gameExe = e.target.value.trim(); save(); refreshSystem(); };
   $('#inBanner').value = cfg.banner || '';
   $('#inBanner').onchange = async (e) => {
@@ -257,6 +271,7 @@ const icoOpen = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1
 function sourceOrder() {
   // Victory heißt jetzt Darner und liegt auf Codeberg – die einzige Quelle.
   if (PROJECT === 'victory') return [{ id: 'TrustNo1-Coder/Darner', url: DARNER_URL, web: 'https://codeberg.org/TrustNo1-Coder/Darner', branch: 'main', original: true }];
+  if (PROJECT === 'foxhound') return [{ id: 'readmet3xt-lab/foxhound', url: FOX_URL, web: 'https://github.com/readmet3xt-lab/foxhound', branch: 'main', original: true }];
   if (PROJECT !== 'victory') return [{ id: 'ProjectLeonida/mandy', url: MANDY_URL, web: 'https://github.com/ProjectLeonida/mandy', branch: 'main', original: true }];
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
   if (!list.length) return [];
@@ -486,10 +501,12 @@ function renderPre() {
 }
 function parsePreload(line) {
   let m;
-  if (/Preloading shaders|Precompiling shaders|Preloading all known pipelines/.test(line)) {
+  if (/Preloading shaders|Precompiling shaders|Preloading all known pipelines|Translating the title's shaders/.test(line) || (/^Compiling the pipelines earlier runs/.test(line) && !pre.active)) {
     if (pre.active && !pre.finished && /Precompiling shaders/.test(line)) return;   // Mandys eigenes Vorkompilieren direkt nach „Alles“: weiterlaufen lassen
     Object.assign(pre, { active: true, finished: false, t0: Date.now() }); preStep(1); return renderPre(); }
   if (!pre.active) return;
+  if (/^Compiling the pipelines earlier runs/.test(line)) { preStep(2); return renderPre(); }
+  if (PROJECT === 'foxhound' && /^Log: /.test(line)) { pre.finished = true; renderPre(); setTimeout(() => { pre.active = false; renderPre(); }, 6000); return; }
   if ((m = line.match(/(\d+) shaders in the cache, (\d+) do not translate/))) { cfg.shaderTotal = +m[1] + +m[2]; save(); pre.done = pre.total = +m[1]; }
   else if ((m = line.match(/(\d+) shaders in the cache, [\d.]+ s/))) { pre.done = +m[1]; if (pre.total && pre.done > pre.total) pre.total = 0; }
   else if ((m = line.match(/pipelines known, \d+ made before.*?(\d+) to make/))) preStep(2, +m[1]);
@@ -550,6 +567,15 @@ $('#btnPlay').onclick = async () => {
   if (running) { await window.vi.game.stop(); return; }
   const sys = await refreshSystem();
   const log = $('#gameLog'); log.dataset.fresh = '1';
+  if (PROJECT === 'foxhound') {
+    if (mv('FOX_FRAMEGEN') === '1' && !sys.hags) toast(t('msg.hagsOff'), 'err');
+    const r = await window.vi.game.play({ ...cfg, project: 'foxhound', foxDir: pdir() });
+    if (!r.ok) return toast(r.msg, 'err');
+    appendLog(log, t('msg.starting'));
+    if (cfg.foxPreload === 'off') appendLog(log, t('pre.m_off'));
+    setRunning(true);
+    return;
+  }
   if (PROJECT !== 'victory') {
     if (mv('LEONIDA_FSR_FRAMEGEN') !== '1' && mv('LEONIDA_BVH_BUILDER') !== '1' && !sys.hags) toast(t('msg.hagsOff'), 'err');
     const r = await window.vi.game.play({ ...cfg, project: 'mandy', mandyDir: pdir() });
@@ -642,7 +668,7 @@ $('#btnInstall').onclick = async () => {
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');
   $('#btnInstall').disabled = false; $('#btnInstCheck').disabled = false; $('#btnPlay').disabled = false;
-  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else cfg.mandyDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
+  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else if (PROJECT === 'foxhound') cfg.foxDir = dir; else cfg.mandyDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
   await refreshSystem(); checkInst(); renderTitleStatus();
 };
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
@@ -665,7 +691,8 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
   // Victory → Darner: einmalig auf C:\Dev\Darner umstellen (der alte Victory-Ordner bleibt liegen) und Maus+Tastatur
   // dort wieder einschalten.
   if (cfg.darnerMig !== 1) { cfg.victoryOld = cfg.victoryDir; cfg.victoryDir = 'C:\\Dev\\Darner'; cfg.mnkMig = 0; cfg.darnerMig = 1; save(); }
-  PROJECT = cfg.project === 'victory' ? 'victory' : 'mandy';
+  PROJECT = ['victory', 'foxhound'].includes(cfg.project) ? cfg.project : 'mandy';
+  if (!cfg.foxPreload) cfg.foxPreload = 'auto';
   if (!cfg.mandyPreload) { cfg.mandyPreload = 'auto'; save(); }
   applyProject();
   setLang(cfg.lang || 'de', false);
@@ -711,15 +738,16 @@ setInterval(() => checkSelf(), 6 * 3600e3);
 
 // ------------------------------------------------------------ Projekt-Umschalter (Mandy / Victory)
 function applyProject() {
-  document.body.classList.toggle('p-mandy', PROJECT !== 'victory');
+  document.body.classList.toggle('p-mandy', PROJECT === 'mandy');
   document.body.classList.toggle('p-victory', PROJECT === 'victory');
+  document.body.classList.toggle('p-foxhound', PROJECT === 'foxhound');
   $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
-  $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : 'Mandy · Project Leonida';
+  $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : PROJECT === 'foxhound' ? 'foxhound · readmet3xt-lab' : 'Mandy · Project Leonida';
 }
 async function setProject(p) {
   if (p === PROJECT) return;
   if (running || updating) return toast(t('msg.closeGame'), 'err');
-  PROJECT = p === 'victory' ? 'victory' : 'mandy';
+  PROJECT = ['victory', 'foxhound'].includes(p) ? p : 'mandy';
   cfg.project = PROJECT; save();
   applyProject();
   upd = null; askedFor = null;
@@ -730,6 +758,6 @@ async function setProject(p) {
   await refreshSystem();
   checkInst();
   checkUpdates();
-  toast(t('proj.switched', { p: PROJECT === 'victory' ? 'Darner' : 'Mandy' }), 'ok');
+  toast(t('proj.switched', { p: { victory: 'Darner', foxhound: 'foxhound', mandy: 'Mandy' }[PROJECT] }), 'ok');
 }
 $$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));

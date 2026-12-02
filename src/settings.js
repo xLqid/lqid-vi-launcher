@@ -97,8 +97,41 @@ const MANDY_SCHEMA = [
     { v: 'LEONIDA_D3D12_DRED', type: 'seg', l: { de: 'Absturz-Spuren', en: 'Crash breadcrumbs' }, h: { de: 'Mehr Infos im Log bei Grafikabstürzen', en: 'More info in the log on GPU crashes' }, o: [['', { de: 'Standard', en: 'Default' }], ['light', 'Light']] },
   ] },
 ];
+// foxhound (readmet3xt-lab/foxhound): keine F1-Menü-Datei – der Launcher gibt das als Startparameter mit
+// (FOX_*: -SeriesS, -Res, -Dlss, -FrameGen, -Fps; VICTORY_*: über -More). Leer = foxhounds Standard.
+const FOX_SCHEMA = [
+  { id: 'perf', title: { de: 'Grafik & Leistung', en: 'Graphics & Performance' }, items: [
+    { v: 'FOX_CONSOLE', type: 'seg', l: { de: 'Konsolen-Profil', en: 'Console profile' }, h: { de: 'Series X ist das getestete Profil, Series S schneller und weicher', en: 'Series X is the tested profile, Series S faster and softer' },
+      o: [['series-x', 'Series X'], ['series-s', 'Series S']] },
+    { v: 'FOX_RES', type: 'seg', l: { de: 'Auflösung (Series X)', en: 'Resolution (Series X)' }, h: { de: 'Wie groß das Spiel rendert und ausgibt', en: 'How large the game renders and outputs' },
+      o: [['1440', '1440p'], ['1200', '1920×1200'], ['1080to1440', '1080 → 1440'], ['3440', '3440×1440'], ['4k', '4K']] },
+    { v: 'FOX_DLSS', type: 'seg', l: { de: 'DLSS', en: 'DLSS' }, h: { de: 'Braucht NVIDIA Streamline (Installieren → DLSS)', en: 'Needs NVIDIA Streamline (Install → DLSS)' },
+      o: [['balanced', 'Balanced'], ['off', { de: 'Aus', en: 'Off' }], ['dlaa', 'DLAA'], ['quality', 'Quality'], ['performance', 'Perf.']], order: [1, 2, 3, 0, 4] },
+    { v: 'FOX_FRAMEGEN', type: 'sw', on: '1', off: '', def: '', l: { de: 'Frame Generation (2×)', en: 'Frame generation (2×)' }, h: { de: 'Zeigt jedes Bild doppelt – RTX 40 oder neuer, nur mit DLSS', en: 'Shows every frame twice – RTX 40 or later, DLSS only' } },
+    { v: 'FOX_FPS', type: 'seg', l: { de: 'Bildrate des Spiels', en: 'Game frame rate' }, h: { de: '30 ist die des Spiels selbst – 40/60 lassen es schneller laufen, erreicht werden sie noch nicht', en: '30 is the game’s own – 40/60 make it run faster, not reached yet' },
+      o: [['', '30'], ['40', '40'], ['60', '60']] },
+  ] },
+  { id: 'look', title: { de: 'Bildqualität & Anzeige', en: 'Image quality & display' }, items: [
+    { v: 'VICTORY_DLSS_PRESET', type: 'seg', l: { de: 'DLSS-Modell', en: 'DLSS model' }, h: { de: 'Voreinstellung des DLSS-Netzes', en: 'DLSS network preset' },
+      o: [['', { de: 'Standard', en: 'Default' }], ['k', 'K'], ['j', 'J'], ['m', 'M'], ['l', 'L']] },
+    { v: 'VICTORY_AMBIENT', type: 'seg', l: { de: 'Licht-Schätzung (dunkle Bereiche)', en: 'Light estimate (dark areas)' }, h: { de: 'Ersatz fürs indirekte Licht ohne Raytracing', en: 'Stand-in for indirect light without ray tracing' },
+      o: [['0.8', '0.8'], ['0', { de: 'Aus', en: 'Off' }], ['0.5', '0.5'], ['1', '1']], order: [1, 2, 0, 3] },
+    { v: 'VICTORY_AMBIENT_SPECULAR', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Reflexions-Schätzung', en: 'Reflection estimate' }, h: { de: 'Ersatz für Spiegelungen ohne Raytracing', en: 'Stand-in for reflections without ray tracing' } },
+    { v: 'VICTORY_AMBIENT_AIR', type: 'seg', l: { de: 'Nebel-Grenze', en: 'Fog cap' }, h: { de: 'Wie stark Luft und Nebel aufhellen dürfen', en: 'How much air and fog may brighten' },
+      o: [['1.5', '1.5'], ['1', '1'], ['2', '2']] },
+    { v: 'VICTORY_LEAVE_OUT', type: 'sw', on: LEAVE_OUT, off: '', def: LEAVE_OUT, l: { de: 'Hitzeflimmern weglassen', en: 'Leave out heat haze' }, h: { de: 'Spart GPU-Zeit und verhindert verschmierte Blöcke', en: 'Saves GPU time and avoids smeared blocks' } },
+    { v: 'VICTORY_PANEL', type: 'sw', on: '1', off: '', def: '', l: { de: 'Statistik-Panel', en: 'Stats panel' }, h: { de: 'Beim Start eingeblendet', en: 'Shown from the start' } },
+  ] },
+  { id: 'adv', advanced: true, title: { de: 'Erweitert', en: 'Advanced' }, note: { de: 'Technik-Schalter von foxhound – nur ändern, wenn du weißt, was sie tun.', en: 'foxhound’s technical switches – only change them if you know what they do.' }, items: [
+    { v: 'VICTORY_BVH_BUILDER', type: 'sw', on: '1', off: '', def: '', l: { de: 'Raytracing (Shader)', en: 'Ray tracing (shaders)' }, h: { de: 'Laut foxhound ca. 3 FPS und kaputtes Bild', en: 'About 3 fps and a broken picture per foxhound' } },
+    { v: 'VICTORY_TEXTURE_NO_WAIT', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Texturen ohne Warten', en: 'Textures without waiting' }, h: { de: 'Texturen werden nachgeladen statt zu warten', en: 'Textures stream in instead of waiting' } },
+    { v: 'VICTORY_EARLY_DEPTH', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Früher Tiefentest', en: 'Early depth test' }, h: { de: 'Ändert die Shader – danach werden sie neu übersetzt', en: 'Changes the shaders – they are translated again' } },
+    { v: 'VICTORY_RELAY', type: 'seg', l: { de: 'Relay', en: 'Relay' }, h: { de: 'Tempo gegen Dreiecksfehler', en: 'Speed versus triangle errors' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
+    { v: 'VICTORY_CARD_STEPS', type: 'seg', l: { de: 'Card Steps', en: 'Card steps' }, h: { de: 'Stufe der Karten-Schritte', en: 'Card step level' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
+  ] },
+];
 let PROJECT = 'mandy';
-const schema = () => (PROJECT === 'victory' ? VICTORY_SCHEMA : MANDY_SCHEMA);
+const schema = () => (PROJECT === 'victory' ? VICTORY_SCHEMA : PROJECT === 'foxhound' ? FOX_SCHEMA : MANDY_SCHEMA);
 const L = (x) => (x == null ? '' : typeof x === 'string' ? x : (x[LANG] ?? x.de));
 function itemDefault(it) { return it.type === 'sw' ? it.def : it.o[0][0]; }
 function itemValue(it, menu) { return it.v in menu ? menu[it.v] : itemDefault(it); }
