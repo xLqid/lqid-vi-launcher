@@ -8,7 +8,7 @@ const OPTIONS = {
   foxPreload: [['auto', '@opt.mAuto'], ['off', '@opt.off']],
 };
 const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
-const DARNER_URL = 'https://codeberg.org/TrustNo1-Coder/Darner.git';
+const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 // Ordner des gewählten Projekts (Mandy oder Victory)
 const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : PROJECT === 'foxhound' ? (cfg.foxDir || 'C:\\Dev\\foxhound') : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
 const FOX_URL = 'https://github.com/readmet3xt-lab/foxhound.git';
@@ -269,8 +269,13 @@ function renderTitleStatus() {
 // ------------------------------------------------------------ Update-Quellen
 const icoOpen = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
 function sourceOrder() {
-  // Victory heißt jetzt Darner und liegt auf Codeberg – die einzige Quelle.
-  if (PROJECT === 'victory') return [{ id: 'TrustNo1-Coder/Darner', url: DARNER_URL, web: 'https://codeberg.org/TrustNo1-Coder/Darner', branch: 'main', original: true }];
+  // Victory heißt jetzt Darner – die einzige Quelle. Zieht Darner um (Commit „… moved to https://…“), folgt der
+  // Launcher dorthin (cfg.darnerUrl).
+  if (PROJECT === 'victory') {
+    const url = cfg.darnerUrl || DARNER_URL;
+    const id = url.replace(/^https:\/\/[^/]+\//, '').replace(/\.git$/, '');
+    return [{ id, url, web: url.replace(/\.git$/, ''), branch: 'main', original: true }];
+  }
   if (PROJECT === 'foxhound') return [{ id: 'readmet3xt-lab/foxhound', url: FOX_URL, web: 'https://github.com/readmet3xt-lab/foxhound', branch: 'main', original: true }];
   if (PROJECT !== 'victory') return [{ id: 'ProjectLeonida/mandy', url: MANDY_URL, web: 'https://github.com/ProjectLeonida/mandy', branch: 'main', original: true }];
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
@@ -337,6 +342,17 @@ async function checkUpdates(manual = false) {
   $('#verState').innerHTML = `<span class="pill">${t('upd.checking')}</span>`;
   upd = null; renderTitleStatus();
   upd = await window.vi.upd.check(pdir(), sourceOrder());
+  // Darner zieht um: steht in einem Commit „… moved to https://host/owner/repo“, gilt ab jetzt diese Adresse.
+  if (PROJECT === 'victory' && upd.ok) {
+    const subj = [upd.subject, ...(upd.log || []).map((c) => c.subject)].filter(Boolean);
+    const mv = subj.map((x) => /moved to (https:\/\/[\w.-]+\/[\w.-]+\/[\w.-]+?)(?:\.git)?\/?\s*$/.exec(x)).find(Boolean);
+    if (mv && `${mv[1]}.git` !== (cfg.darnerUrl || DARNER_URL)) {
+      cfg.darnerUrl = `${mv[1]}.git`; save();
+      toast(t('src.moved', { url: mv[1] }), 'ok');
+      $('#btnCheck').disabled = false;
+      return checkUpdates(manual);
+    }
+  }
   if (PROJECT === 'victory') renderSources();
   if (upd.ok && upd.fellBack) toast(t('src.fellBack', { id: upd.source.id }), 'err');
   $('#btnCheck').disabled = false;
@@ -661,7 +677,7 @@ $('#btnInstall').onclick = async () => {
   $('#instPhase').textContent = t('upd.running');
   const log = $('#instLog'); log.dataset.fresh = '1';
   appendLog(log, `▸ ${t('inst.uac')}`);
-  const best = PROJECT === 'victory' ? (cfg.sources || []).find((s) => s.best) : null;
+  const best = PROJECT === 'victory' ? sourceOrder()[0] : null;   // Darner: immer die aktuelle Quelle
   const r = await window.vi.inst.run(dir, best?.url, best?.pin, PROJECT);
   installing = false; updating = false;
   $('#instPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');

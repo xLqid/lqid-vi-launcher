@@ -1,7 +1,7 @@
-## LQID VI Launcher 1.5.0 – foxhound is back
+## LQID VI Launcher 1.5.1
 
-- **Third project again: foxhound** (readmet3xt-lab/foxhound). The project switch shows MANDY · DARNER · FOX, so all three can be compared on the same PC.
-- foxhound: play with live log and progress, its own settings (console profile, resolution incl. 1920×1200, 3440×1440 and 4K, DLSS mode, frame generation 2×, game frame rate, DLSS model, light/reflection estimate, fog cap, heat haze, stats panel, advanced switches – handed to `play-foxhound.ps1` at every start), updates, previous version, rebuild and install with NVIDIA Streamline. Default folder: `C:\Dev\foxhound`.
-- Messages name foxhound when it is selected.
+- **Darner updates now come from Codefloe** (codefloe.com/TrustNo1/Darner) – Darner moved there from Codeberg. Same history, so your Darner folder keeps updating; installs clone from Codefloe too.
+- **Follows future moves by itself:** when Darner announces a new home in a commit ("… moved to https://…"), the launcher switches to it and says so.
+- Install for Darner always uses the current Darner source.
 
-**Deutsch:** foxhound ist als drittes Projekt zurück (MANDY · DARNER · FOX) – zum Vergleichen auf demselben PC. Spielen, eigene Einstellungen, Updates, vorherige Version, Neu bauen und Installieren; Ordner `C:\Dev\foxhound`.
+**Deutsch:** Darner-Updates kommen jetzt von Codefloe (codefloe.com/TrustNo1/Darner) – Darner ist von Codeberg dorthin umgezogen, gleiche Historie, dein Ordner aktualisiert einfach weiter. Künftige Umzüge („moved to …“ im Commit) erkennt der Launcher selbst.

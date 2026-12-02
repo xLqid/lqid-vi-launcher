@@ -58,7 +58,7 @@ const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.exis
 // nur DARNER_ statt VICTORY_, darner.exe, crates/darner-*. Der Launcher nimmt intern weiter die VICTORY_-Namen und
 // übersetzt beim Lesen/Schreiben der Einstellungen und beim Start.
 const isDarner = (d) => !!d && fs.existsSync(path.join(d, '.darner-root'));
-const DARNER_URL = 'https://codeberg.org/TrustNo1-Coder/Darner.git';
+const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';   // seit 02.12.2026 (vorher Codeberg)
 const DARNER_LOGS = path.join(LOCAL, 'darner', 'logs');
 function fl(d) {
   return isDarner(d)
@@ -750,7 +750,7 @@ ipcMain.handle('src:scan', async (_e, known, repo) => {
 ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/github\.com\//.test(url)) shell.openExternal(url); });
 
 // LQID-Anpassungen: je Victory-Variante ein passender Patch (die Varianten haben verschiedenen Code).
-const LQID_PATCHES = { 'TrustNo1-Coder/Darner': 'lqid-darner.patch', 'trustno1-coder/VIctory-NVIDIA': 'lqid-victory.patch', 'Kemerd/VIctory-NVIDIA-RT': 'lqid-kemerd.patch' };
+const LQID_PATCHES = { 'TrustNo1/Darner': 'lqid-darner.patch', 'TrustNo1-Coder/Darner': 'lqid-darner.patch', 'trustno1-coder/VIctory-NVIDIA': 'lqid-victory.patch', 'Kemerd/VIctory-NVIDIA-RT': 'lqid-kemerd.patch' };
 function patchTmp(name) {
   const tmp = path.join(os.tmpdir(), name);
   // Immer mit LF-Zeilenenden (Victorys Dateien haben LF; ein Patch mit CRLF passt sonst nie).
@@ -814,7 +814,7 @@ ipcMain.handle('upd:check', async (_e, { repo, sources }) => {
 });
 
 // ------------------------------------------------------------ Victory installieren
-const REPO_URL = DARNER_URL;   // Victory heißt jetzt Darner (Codeberg)
+const REPO_URL = DARNER_URL;   // Victory heißt jetzt Darner (Codefloe)
 const HOME = os.homedir();
 const PF = process.env.ProgramFiles || 'C:\\Program Files';
 const PF86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
