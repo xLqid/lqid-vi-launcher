@@ -22,7 +22,15 @@ let updating = false;
 let pendingFp = null;      // Fingerabdruck des laufenden Preloads
 
 // ------------------------------------------------------------ Hilfen
+// Meldungen aus dem Hauptprozess nennen „Victory“ – hier mit dem Namen des gewählten Projekts.
+function brand(s) {
+  s = String(s);
+  return PROJECT === 'mandy'
+    ? s.replace(/victory\.exe/g, 'leonida.exe').replace(/Victorys/g, 'Mandys').replace(/Victory/g, 'Mandy')
+    : s.replace(/Victorys/g, 'Darners').replace(/Victory(?!-NVIDIA)/g, 'Darner');
+}
 function toast(msg, kind = '') {
+  msg = brand(msg);
   const t = $('#toast'); t.textContent = msg; t.className = `toast show ${kind}`;
   clearTimeout(toast.h); toast.h = setTimeout(() => (t.className = 'toast'), 3200);
 }
@@ -39,6 +47,7 @@ function ago(iso) {
   return t('ago.d', { n: Math.round(h / 24) });
 }
 function appendLog(el, line, max = 400) {
+  line = brand(line);
   if (el.dataset.fresh !== '0') { el.innerHTML = ''; el.dataset.fresh = '0'; }
   const cls = /error|fehl|failed|panic/i.test(line) ? 'err' : /^▸/.test(line) ? 'hl' : /finished|fertig|aktuell/i.test(line) ? 'ok' : '';
   const div = document.createElement('div'); if (cls) div.className = cls; div.textContent = line;
