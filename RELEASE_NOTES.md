@@ -1,7 +1,7 @@
-## LQID VI Launcher 1.5.1
+## LQID VI Launcher 1.5.2
 
-- **Darner updates now come from Codefloe** (codefloe.com/TrustNo1/Darner) – Darner moved there from Codeberg. Same history, so your Darner folder keeps updating; installs clone from Codefloe too.
-- **Follows future moves by itself:** when Darner announces a new home in a commit ("… moved to https://…"), the launcher switches to it and says so.
-- Install for Darner always uses the current Darner source.
+- **Darner works again without Codefloe's own repo.** The Darner repository on Codefloe was taken down; updates and installs now come from the read-only copy of codefloe.com/TrustNo1/Darner on GTA HUB (git.gtahub.st), with Codefloe itself as fallback should it return.
+- The Updates page says where Darner comes from: "Connected to Codefloe (through the GTA HUB copy)" – or "No connection to Codefloe" if neither answers.
+- Safety: if the copy does not contain your installed Darner commit by commit, the launcher asks before replacing it.
 
-**Deutsch:** Darner-Updates kommen jetzt von Codefloe (codefloe.com/TrustNo1/Darner) – Darner ist von Codeberg dorthin umgezogen, gleiche Historie, dein Ordner aktualisiert einfach weiter. Künftige Umzüge („moved to …“ im Commit) erkennt der Launcher selbst.
+**Deutsch:** Das Darner-Repo auf Codefloe wurde gelöscht – Updates und Installation kommen jetzt von der Codefloe-Kopie auf GTA HUB (Codefloe selbst als Ersatz). Die Update-Seite zeigt „Verbunden mit Codefloe (über die GTA-HUB-Kopie)“. Enthält die Kopie deinen Stand nicht, fragt der Launcher vorher.

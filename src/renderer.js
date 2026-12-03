@@ -9,6 +9,8 @@ const OPTIONS = {
 };
 const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
 const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
+// Read-only-Kopie von codefloe.com/TrustNo1/Darner auf GTA HUB (das Codefloe-Repo ist seit 03.12.2026 weg).
+const DARNER_MIRROR = 'https://git.gtahub.st/github/codefloe.com--TrustNo1--Darner.git';
 // Ordner des gewählten Projekts (Mandy oder Victory)
 const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : PROJECT === 'foxhound' ? (cfg.foxDir || 'C:\\Dev\\foxhound') : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
 const FOX_URL = 'https://github.com/readmet3xt-lab/foxhound.git';
@@ -272,9 +274,13 @@ function sourceOrder() {
   // Victory heißt jetzt Darner – die einzige Quelle. Zieht Darner um (Commit „… moved to https://…“), folgt der
   // Launcher dorthin (cfg.darnerUrl).
   if (PROJECT === 'victory') {
-    const url = cfg.darnerUrl || DARNER_URL;
-    const id = url.replace(/^https:\/\/[^/]+\//, '').replace(/\.git$/, '');
-    return [{ id, url, web: url.replace(/\.git$/, ''), branch: 'main', original: true }];
+    const list = [];
+    const own = cfg.darnerUrl && !/codefloe\.com|codeberg\.org|gtahub\.st/.test(cfg.darnerUrl) ? cfg.darnerUrl : '';
+    if (own) list.push({ id: own.replace(/^https:\/\/[^/]+\//, '').replace(/\.git$/, ''), url: own, web: own.replace(/\.git$/, ''), branch: 'main', original: true });
+    // Zuerst die GTA-HUB-Kopie von Codefloe, dann Codefloe selbst (falls das Repo zurückkommt).
+    list.push({ id: 'codefloe.com/TrustNo1/Darner', via: 'GTA HUB', mirror: true, url: DARNER_MIRROR, web: DARNER_MIRROR.replace(/\.git$/, ''), branch: 'main', original: true });
+    list.push({ id: 'codefloe.com/TrustNo1/Darner', url: DARNER_URL, web: DARNER_URL.replace(/\.git$/, ''), branch: 'main', original: true });
+    return list;
   }
   if (PROJECT === 'foxhound') return [{ id: 'readmet3xt-lab/foxhound', url: FOX_URL, web: 'https://github.com/readmet3xt-lab/foxhound', branch: 'main', original: true }];
   if (PROJECT !== 'victory') return [{ id: 'ProjectLeonida/mandy', url: MANDY_URL, web: 'https://github.com/ProjectLeonida/mandy', branch: 'main', original: true }];
@@ -342,6 +348,7 @@ async function checkUpdates(manual = false) {
   $('#verState').innerHTML = `<span class="pill">${t('upd.checking')}</span>`;
   upd = null; renderTitleStatus();
   upd = await window.vi.upd.check(pdir(), sourceOrder());
+  if (PROJECT === 'victory' && !upd.ok && !/nicht installiert|not installed|git/i.test(upd.msg || '')) upd.msg = t('src.noConnDarner');
   // Darner zieht um: steht in einem Commit „… moved to https://host/owner/repo“, gilt ab jetzt diese Adresse.
   if (PROJECT === 'victory' && upd.ok) {
     const subj = [upd.subject, ...(upd.log || []).map((c) => c.subject)].filter(Boolean);
@@ -354,7 +361,7 @@ async function checkUpdates(manual = false) {
     }
   }
   if (PROJECT === 'victory') renderSources();
-  if (upd.ok && upd.fellBack) toast(t('src.fellBack', { id: upd.source.id }), 'err');
+  if (upd.ok && upd.fellBack && PROJECT !== 'victory') toast(t('src.fellBack', { id: upd.source.id }), 'err');
   $('#btnCheck').disabled = false;
   renderUpdates();
   renderHistory();
@@ -369,7 +376,8 @@ function renderUpdates() {
   const banner = $('#updBanner'), ver = $('#ssVer');
   if (!upd) return;
   $('#verHash').textContent = upd.hash || '–';
-  $('#verInfo').textContent = (upd.date ? `${fmtDate(upd.date)} · ${upd.subject || ''}` : (upd.msg || '')) + (upd.source && !upd.source.original ? `  ·  ${t('src.via', { id: upd.source.id })}` : '');
+  $('#verInfo').textContent = (upd.date ? `${fmtDate(upd.date)} · ${upd.subject || ''}` : (upd.msg || '')) + (upd.source && !upd.source.original ? `  ·  ${t('src.via', { id: upd.source.id })}` : '')
+    + (PROJECT === 'victory' && upd.ok ? `  ·  ${upd.source?.mirror ? t('src.connMirror') : t('src.connDirect')}` : '');
   const list = $('#changes');
   if (!upd.ok) {
     $('#verState').innerHTML = `<span class="pill">${esc(upd.msg)}</span>`;
@@ -446,6 +454,12 @@ $('#btnUpdate').onclick = () => installUpdate();
 async function installUpdate() {
   if (!upd?.ok || upd.behind === 0 || updating) return;
   if (running) return toast(t('msg.closeGame'), 'err');
+  // Spiegel ohne deinen installierten Stand: das wäre kein Update, sondern ein Austausch – vorher fragen.
+  if (upd.source?.mirror && !upd.ff && cfg.trustedFork !== `${upd.source.url}@${upd.log[0]?.hash || ''}`) {
+    const okM = await ask({ kicker: t('src.forkKicker'), title: t('src.mirrorTitle'), text: t('src.mirrorSwitch'), list: upd.log, yes: t('src.yes'), no: t('src.no') });
+    if (!okM) return;
+    cfg.trustedFork = `${upd.source.url}@${upd.log[0]?.hash || ''}`; save();
+  }
   if (upd.source && !upd.source.original && cfg.trustedFork !== `${upd.source.id}@${upd.log[0]?.hash || ''}`) {
     const okFork = await ask({ kicker: t('src.forkKicker'), title: t('src.forkTitle'), text: (upd.source.pinned ? t('src.pinText', { hash: upd.source.pin.slice(0, 8), n: upd.source.copies, via: upd.source.via }) : upd.source.successor ? t('src.succText', { id: upd.source.id, orig: upd.source.origNew || 0, foreign: upd.source.foreign || 0 }) : t('src.forkText', { id: upd.source.id })) + (upd.ff ? '' : t('src.switchText')), list: upd.log, yes: t('src.yes'), no: t('src.no') });
     if (!okFork) return;
