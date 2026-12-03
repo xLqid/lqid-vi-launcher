@@ -58,7 +58,7 @@ const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.exis
 // nur DARNER_ statt VICTORY_, darner.exe, crates/darner-*. Der Launcher nimmt intern weiter die VICTORY_-Namen und
 // übersetzt beim Lesen/Schreiben der Einstellungen und beim Start.
 const isDarner = (d) => !!d && fs.existsSync(path.join(d, '.darner-root'));
-const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';   // seit 02.12.2026 (vorher Codeberg)
+const DARNER_URL = 'https://git.gtahub.st/TrustNo1/Darner.git';   // seit 03.12.2026 (vorher Codeberg, dann Codefloe)
 const DARNER_LOGS = path.join(LOCAL, 'darner', 'logs');
 function fl(d) {
   return isDarner(d)

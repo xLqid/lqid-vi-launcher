@@ -11,6 +11,8 @@ const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
 const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 // Read-only-Kopie von codefloe.com/TrustNo1/Darner auf GTA HUB (das Codefloe-Repo ist seit 03.12.2026 weg).
 const DARNER_MIRROR = 'https://git.gtahub.st/github/codefloe.com--TrustNo1--Darner.git';
+// Darners eigenes Repo auf GTA HUB (seit 03.12.2026, vom Entwickler selbst).
+const DARNER_HOME = 'https://git.gtahub.st/TrustNo1/Darner.git';
 // Ordner des gewählten Projekts (Mandy oder Victory)
 const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : PROJECT === 'foxhound' ? (cfg.foxDir || 'C:\\Dev\\foxhound') : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
 const FOX_URL = 'https://github.com/readmet3xt-lab/foxhound.git';
@@ -277,7 +279,8 @@ function sourceOrder() {
     const list = [];
     const own = cfg.darnerUrl && !/codefloe\.com|codeberg\.org|gtahub\.st/.test(cfg.darnerUrl) ? cfg.darnerUrl : '';
     if (own) list.push({ id: own.replace(/^https:\/\/[^/]+\//, '').replace(/\.git$/, ''), url: own, web: own.replace(/\.git$/, ''), branch: 'main', original: true });
-    // Zuerst die GTA-HUB-Kopie von Codefloe, dann Codefloe selbst (falls das Repo zurückkommt).
+    // Zuerst Darners eigenes Repo auf GTA HUB, dann die alte Codefloe-Kopie dort, dann Codefloe selbst.
+    list.push({ id: 'TrustNo1/Darner', home: true, url: DARNER_HOME, web: DARNER_HOME.replace(/\.git$/, ''), branch: 'main', original: true });
     list.push({ id: 'codefloe.com/TrustNo1/Darner', via: 'GTA HUB', mirror: true, url: DARNER_MIRROR, web: DARNER_MIRROR.replace(/\.git$/, ''), branch: 'main', original: true });
     list.push({ id: 'codefloe.com/TrustNo1/Darner', url: DARNER_URL, web: DARNER_URL.replace(/\.git$/, ''), branch: 'main', original: true });
     return list;
@@ -377,7 +380,7 @@ function renderUpdates() {
   if (!upd) return;
   $('#verHash').textContent = upd.hash || '–';
   $('#verInfo').textContent = (upd.date ? `${fmtDate(upd.date)} · ${upd.subject || ''}` : (upd.msg || '')) + (upd.source && !upd.source.original ? `  ·  ${t('src.via', { id: upd.source.id })}` : '')
-    + (PROJECT === 'victory' && upd.ok ? `  ·  ${upd.source?.mirror ? t('src.connMirror') : t('src.connDirect')}` : '');
+    + (PROJECT === 'victory' && upd.ok ? `  ·  ${upd.source?.home ? t('src.connHome') : upd.source?.mirror ? t('src.connMirror') : t('src.connDirect')}` : '');
   const list = $('#changes');
   if (!upd.ok) {
     $('#verState').innerHTML = `<span class="pill">${esc(upd.msg)}</span>`;
