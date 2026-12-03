@@ -75,6 +75,7 @@ function setLang(lang, persist = true) {
   if (pre.active) renderPre();
   if (typeof renderInst === 'function' && $('#isteps')) renderInst();
   if ($('#srcs')) renderSources();
+  if (typeof renderProjSrc === 'function' && cfg.victoryDir) renderProjSrc();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -346,6 +347,7 @@ async function checkUpdates(manual = false) {
     }
   }
   if (PROJECT === 'victory') renderSources();
+  renderProjSrc();
   if (upd.ok && upd.fellBack && PROJECT !== 'victory') toast(t('src.fellBack', { id: upd.source.id }), 'err');
   $('#btnCheck').disabled = false;
   renderUpdates();
@@ -361,8 +363,7 @@ function renderUpdates() {
   const banner = $('#updBanner'), ver = $('#ssVer');
   if (!upd) return;
   $('#verHash').textContent = upd.hash || '–';
-  $('#verInfo').textContent = (upd.date ? `${fmtDate(upd.date)} · ${upd.subject || ''}` : (upd.msg || '')) + (upd.source && !upd.source.original ? `  ·  ${t('src.via', { id: upd.source.id })}` : '')
-    + (PROJECT === 'victory' && upd.ok ? `  ·  ${upd.source?.home ? t('src.connHome') : upd.source?.mirror ? t('src.connMirror') : t('src.connDirect')}` : '');
+  $('#verInfo').textContent = (upd.date ? `${fmtDate(upd.date)} · ${upd.subject || ''}` : (upd.msg || '')) + (upd.source && !upd.source.original ? `  ·  ${t('src.via', { id: upd.source.id })}` : '');
   const list = $('#changes');
   if (!upd.ok) {
     $('#verState').innerHTML = `<span class="pill">${esc(upd.msg)}</span>`;
@@ -741,11 +742,26 @@ setInterval(() => checkSelf(), 6 * 3600e3);
 
 
 // ------------------------------------------------------------ Projekt-Umschalter (Darner / foxhound)
+// Woher das gewählte Projekt stammt: Plattform + Repo, nach der Quelle, aus der das letzte Update kam.
+const HOSTS = { 'github.com': 'GitHub', 'git.gtahub.st': 'GTA HUB', 'codefloe.com': 'Codefloe', 'codeberg.org': 'Codeberg', 'gitlab.com': 'GitLab' };
+function renderProjSrc() {
+  const s = (upd?.ok && upd.source?.url && upd.source) || sourceOrder()[0];
+  if (!s) { $('#projSrcV').textContent = '–'; return; }
+  const web = s.web || String(s.url || '').replace(/\.git$/, '');
+  let host = '', repo = s.id;
+  try { const u = new URL(web); host = HOSTS[u.hostname] || u.hostname; repo = u.pathname.replace(/^\/|\/$/g, ''); } catch { /* egal */ }
+  if (s.mirror) repo = `${s.id} ${t('proj.copy')}`;
+  const st = !upd ? '' : upd.ok ? `  <span class="ok">${esc(t('proj.conn'))}</span>` : `  <span class="bad">${esc(t('proj.noConn'))}</span>`;
+  $('#projSrcV').innerHTML = `<b>${esc(host)}</b> · ${esc(repo)}${st}`;
+  $('#projSrc').title = web;
+  $('#projSrc').onclick = () => window.vi.upd.open(web);
+}
 function applyProject() {
   document.body.classList.toggle('p-victory', PROJECT === 'victory');
   document.body.classList.toggle('p-foxhound', PROJECT === 'foxhound');
   $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
   $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : 'foxhound · readmet3xt-lab';
+  renderProjSrc();
 }
 async function setProject(p) {
   if (p === PROJECT) return;

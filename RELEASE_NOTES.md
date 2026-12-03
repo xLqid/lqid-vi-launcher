@@ -1,5 +1,5 @@
-## LQID VI Launcher 1.6.0
+## LQID VI Launcher 1.6.1
 
-- **Mandy removed.** The launcher now covers Darner and foxhound only: the project switch shows DARNER · FOX, and all of Mandy's settings, start, preload, update and install code is gone. If Mandy was selected, the launcher opens on Darner.
+- **Updates page shows the source.** Under the installed version: where the selected project comes from and whether it answers – e.g. "Source: GTA HUB · TrustNo1/Darner ✓ connected" or "Source: GitHub · readmet3xt-lab/foxhound ✓ connected". Click it to open the repository.
 
-**Deutsch:** Mandy ist komplett raus – der Umschalter zeigt nur noch DARNER · FOX, Mandys Einstellungen, Start, Vorladen, Updates und Installation sind entfernt. War Mandy gewählt, startet der Launcher mit Darner.
+**Deutsch:** Die Update-Seite zeigt jetzt die Quelle des Projekts – z. B. „Quelle: GTA HUB · TrustNo1/Darner ✓ verbunden“ oder „Quelle: GitHub · readmet3xt-lab/foxhound ✓ verbunden“. Ein Klick öffnet das Repo.
