@@ -50,53 +50,6 @@ const VICTORY_SCHEMA = [
     { v: 'VICTORY_CARD_BUFFERS_MIN_KB', type: 'seg', l: { de: 'Karten-Vergleich ab (KB)', en: 'Card compares from (KB)' }, h: { de: 'Puffergröße, ab der verglichen wird', en: 'Buffer size compared from' }, o: [['64', '64'], ['1024', '1024']] },
   ] },
 ];
-// Mandy (ProjectLeonida/mandy): ihr F1-Menü (d3d12\leonida-settings.txt, LEONIDA_*). Leer = Standard der Laufzeit.
-const MANDY_SCHEMA = [
-  { id: 'perf', title: { de: 'Grafik & Leistung', en: 'Graphics & Performance' }, items: [
-    { v: 'LEONIDA_MENU_CONSOLE', type: 'seg', l: { de: 'Konsolen-Profil', en: 'Console profile' }, h: { de: 'Series X: 1080–1440p, schärfer · Series S: 720p → 1080p, schneller', en: 'Series X: 1080–1440p, sharper · Series S: 720p → 1080p, faster' },
-      o: [['series-x', 'Series X'], ['series-s', 'Series S']] },
-    { v: 'LEONIDA_UPSCALE', type: 'seg', l: { de: 'Upscaler', en: 'Upscaler' }, h: { de: 'DLSS braucht die NVIDIA-Dateien (Installieren → DLSS)', en: 'DLSS needs the NVIDIA files (Install → DLSS)' },
-      o: [['', { de: 'Spiel-eigener', en: 'Game’s own' }], ['dlss', 'DLSS'], ['stretch', { de: 'Strecken', en: 'Stretch' }]] },
-    { v: 'LEONIDA_RENDER_SCALE', type: 'seg', l: { de: 'Render-Größe (DLSS-Modus)', en: 'Render scale (DLSS mode)' }, h: { de: 'Kleiner = schneller, weicher', en: 'Smaller = faster, softer' },
-      o: [['', { de: 'Spiel', en: 'Game' }], ['0.6667', 'Quality'], ['0.6', 'Balanced'], ['0.5', 'Perf.'], ['0.3333', 'Ultra'], ['1', { de: 'Nativ', en: 'Native' }]] },
-    { v: 'LEONIDA_RENDER_SCALE_MIN', type: 'seg', l: { de: 'Dynamische Auflösung ab', en: 'Dynamic resolution from' }, h: { de: 'Wie weit das Spiel selbst herunterregeln darf', en: 'How far the game may scale down by itself' },
-      o: [['', { de: 'Spiel', en: 'Game' }], ['0.75', '0.75 (1080p)'], ['0.6667', '0.667'], ['0.5', '0.5']] },
-    { v: 'LEONIDA_FRAME_GEN', type: 'seg', l: { de: 'Frame Generation', en: 'Frame generation' }, h: { de: 'Auto: 2× auf RTX 40/50 (max. 28 FPS gezeigt). Nicht mit Raytracing', en: 'Auto: 2× on RTX 40/50 (28 shown fps max). Not with ray tracing' },
-      o: [['', 'Auto'], ['2', '2×'], ['3', '3×'], ['4', '4×'], ['5', '5×'], ['6', '6×']] },
-    { v: 'LEONIDA_FSR_FRAMEGEN', type: 'sw', on: '1', off: '', def: '', l: { de: 'AMD FSR 3 Frame Gen', en: 'AMD FSR 3 frame gen' }, h: { de: 'Statt DLSS – für RTX 20/30 (braucht AMDs DLLs)', en: 'Instead of DLSS – for RTX 20/30 (needs AMD’s DLLs)' } },
-    { v: 'LEONIDA_FPS_CAP', type: 'seg', l: { de: 'FPS-Limit', en: 'FPS limit' }, h: { de: 'Obergrenze der angezeigten Bilder', en: 'Cap on shown frames' },
-      o: [['', { de: 'Spiel (60)', en: 'Game (60)' }], ['30', '30'], ['60', '60'], ['120', '120'], ['0', { de: 'Kein', en: 'None' }]] },
-    { v: 'LEONIDA_BVH_BUILDER', type: 'sw', on: '1', off: '', def: '', l: { de: 'Raytracing (echtes Licht)', en: 'Ray tracing (real lighting)' }, h: { de: 'Langsamer, Shader bauen beim ersten Mal Minuten; schaltet Frame Generation ab', en: 'Slower, shaders build for minutes the first time; turns frame generation off' } },
-  ] },
-  { id: 'disp', title: { de: 'Anzeige', en: 'Display' }, items: [
-    { v: 'LEONIDA_FULLSCREEN', type: 'sw', on: '1', off: '', def: '', l: { de: 'Randloses Vollbild', en: 'Borderless fullscreen' }, h: { de: 'Alt+Enter wechselt im Spiel', en: 'Alt+Enter switches in game' } },
-    { v: 'LEONIDA_ASPECT', type: 'seg', l: { de: 'Fensterform', en: 'Window shape' }, h: { de: 'Das Spiel zeichnet 16:9 – Rest mit Balken oder gestreckt', en: 'The game draws 16:9 – the rest with bars or stretched' },
-      o: [['', '16:9'], ['21:9', '21:9'], ['32:9', '32:9'], ['auto', { de: 'Wie Bildschirm', en: 'As screen' }]] },
-    { v: 'LEONIDA_PRESENT_SCALE', type: 'seg', l: { de: 'Bild in anderer Form', en: 'Picture in another shape' }, h: { de: 'Wie 16:9 in ein breiteres Fenster kommt', en: 'How 16:9 fits a wider window' },
-      o: [['', { de: 'Nach Fensterform', en: 'By window shape' }], ['fit', { de: 'Balken', en: 'Bars' }], ['stretch', { de: 'Strecken', en: 'Stretch' }]] },
-    { v: 'LEONIDA_FPS_LINE', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'FPS oben anzeigen', en: 'Show FPS at the top' }, h: { de: 'Bildrate oben im Spiel', en: 'Frame rate at the top in game' } },
-    { v: 'LEONIDA_PANEL', type: 'sw', on: '1', off: '', def: '', l: { de: 'Statistik-Panel (F3)', en: 'Stats panel (F3)' }, h: { de: 'Beim Start direkt eingeblendet', en: 'Shown right from the start' } },
-    { v: 'LEONIDA_MENU_SMOOTH_MOTION', type: 'sw', on: '1', off: '0', def: '0', l: { de: 'NVIDIA Smooth Motion', en: 'NVIDIA Smooth Motion' }, h: { de: 'Treiber verdoppelt die Bilder (RTX 40/50) – laut Mandy noch instabil', en: 'Driver doubles the frames (RTX 40/50) – still unstable per Mandy' } },
-  ] },
-  { id: 'look', title: { de: 'Bildqualität', en: 'Image quality' }, items: [
-    { v: 'LEONIDA_DLSS_PRESET', type: 'seg', l: { de: 'DLSS-Modell', en: 'DLSS model' }, h: { de: 'Voreinstellung des DLSS-Netzes', en: 'DLSS network preset' },
-      o: [['', { de: 'Standard (K)', en: 'Default (K)' }], ['K', 'K'], ['J', 'J'], ['M', 'M'], ['L', 'L']] },
-    { v: 'LEONIDA_DLSS_SHARPNESS', type: 'seg', l: { de: 'DLSS-Schärfe', en: 'DLSS sharpness' }, h: { de: 'Nachschärfen des DLSS-Bilds', en: 'Sharpening of the DLSS picture' },
-      o: [['0', '0'], ['0.25', '0.25'], ['0.5', '0.5'], ['0.75', '0.75'], ['1', '1']] },
-    { v: 'LEONIDA_AMBIENT', type: 'sw', on: '0.8', off: '0', def: '0.8', l: { de: 'Licht-Schätzung', en: 'Light estimate' }, h: { de: 'Ersatz fürs indirekte Licht ohne Raytracing', en: 'Stand-in for indirect light without ray tracing' } },
-    { v: 'LEONIDA_AMBIENT_AIR', type: 'seg', l: { de: 'Nebel-Grenze', en: 'Fog cap' }, h: { de: 'Wie stark Luft und Nebel aufhellen dürfen', en: 'How much air and fog may brighten' },
-      o: [['1.5', '1.5'], ['1', '1'], ['2', '2'], ['', { de: 'Keine', en: 'None' }]] },
-    { v: 'LEONIDA_VIPATCH_NO_VIGNETTE', type: 'sw', on: '1', off: '', def: '', l: { de: 'Keine Vignette', en: 'No vignette' }, h: { de: 'Dunkle Bildränder weglassen', en: 'Leave out the dark picture edges' } },
-  ] },
-  { id: 'adv', advanced: true, title: { de: 'Erweitert', en: 'Advanced' }, note: { de: 'Technik-Schalter von Mandy – nur ändern, wenn du weißt, was sie tun.', en: 'Mandy’s technical switches – only change them if you know what they do.' }, items: [
-    { v: 'LEONIDA_RELAY', type: 'seg', l: { de: 'Relay', en: 'Relay' }, h: { de: 'Tempo gegen Dreiecksfehler', en: 'Speed versus triangle errors' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
-    { v: 'LEONIDA_CARD_STEPS', type: 'seg', l: { de: 'Card Steps', en: 'Card steps' }, h: { de: 'Stufe der Karten-Schritte', en: 'Card step level' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
-    { v: 'LEONIDA_TEXTURE_NO_WAIT', type: 'sw', on: '1', off: '0', def: '0', l: { de: 'Texturen ohne Warten', en: 'Textures without waiting' }, h: { de: 'Texturen werden nachgeladen statt zu warten', en: 'Textures stream in instead of waiting' } },
-    { v: 'LEONIDA_PIPELINE_WAIT_MS', type: 'seg', l: { de: 'Auf Shader warten (ms)', en: 'Wait for shaders (ms)' }, h: { de: '0 = fehlende Shader überspringen (kein Hänger, Lücken im Bild)', en: '0 = skip missing shaders (no stall, gaps in the picture)' }, o: [['10000', '10000'], ['30000', '30000'], ['1000', '1000'], ['0', { de: '0 Überspringen', en: '0 Skip' }]] },
-    { v: 'LEONIDA_CARD_BUFFERS_MB', type: 'seg', l: { de: 'Karten-Puffer (MB)', en: 'Card buffers (MB)' }, h: { de: 'Speicher für verglichene Puffer', en: 'Memory for compared buffers' }, o: [['1536', '1536'], ['1024', '1024'], ['2048', '2048'], ['512', '512'], ['0', { de: '0 Aus', en: '0 Off' }]] },
-    { v: 'LEONIDA_D3D12_DRED', type: 'seg', l: { de: 'Absturz-Spuren', en: 'Crash breadcrumbs' }, h: { de: 'Mehr Infos im Log bei Grafikabstürzen', en: 'More info in the log on GPU crashes' }, o: [['', { de: 'Standard', en: 'Default' }], ['light', 'Light']] },
-  ] },
-];
 // foxhound (readmet3xt-lab/foxhound): keine F1-Menü-Datei – der Launcher gibt das als Startparameter mit
 // (FOX_*: -SeriesS, -Res, -Dlss, -FrameGen, -Fps; VICTORY_*: über -More). Leer = foxhounds Standard.
 const FOX_SCHEMA = [
@@ -130,8 +83,8 @@ const FOX_SCHEMA = [
     { v: 'VICTORY_CARD_STEPS', type: 'seg', l: { de: 'Card Steps', en: 'Card steps' }, h: { de: 'Stufe der Karten-Schritte', en: 'Card step level' }, o: [['2', '2'], ['1', '1'], ['0', { de: '0 Aus', en: '0 Off' }]] },
   ] },
 ];
-let PROJECT = 'mandy';
-const schema = () => (PROJECT === 'victory' ? VICTORY_SCHEMA : PROJECT === 'foxhound' ? FOX_SCHEMA : MANDY_SCHEMA);
+let PROJECT = 'victory';
+const schema = () => (PROJECT === 'foxhound' ? FOX_SCHEMA : VICTORY_SCHEMA);
 const L = (x) => (x == null ? '' : typeof x === 'string' ? x : (x[LANG] ?? x.de));
 function itemDefault(it) { return it.type === 'sw' ? it.def : it.o[0][0]; }
 function itemValue(it, menu) { return it.v in menu ? menu[it.v] : itemDefault(it); }

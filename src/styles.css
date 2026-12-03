@@ -398,12 +398,8 @@ body.running .play svg { fill: none; stroke: #fff; }
 .ss-self.new { color: var(--orange); cursor: pointer; }
 .ss-self.new:hover { text-decoration: underline; }
 
-.mandy-text { margin: 0 0 10px; font-size: 12.5px; line-height: 1.5; }
-.mandy-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-.mandy-row .mandy-dir { flex: 1 1 220px; min-width: 0; margin: 0; }
-#mandyLog { max-height: 180px; }
 .tag.succ { color: #6fe0a6; border-color: rgba(80, 200, 140, .45); }
 
-body:not(.p-victory) .only-victory, body:not(.p-mandy) .only-mandy, body:not(.p-foxhound) .only-foxhound { display: none !important; }
+body:not(.p-victory) .only-victory, body:not(.p-foxhound) .only-foxhound { display: none !important; }
 #projSeg button { font-size: 11px; letter-spacing: .5px; }
 .lang.proj { margin-bottom: 10px; }

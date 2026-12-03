@@ -4,17 +4,15 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 const OPTIONS = {
   preloadMode: [['auto', '@opt.autoLong'], ['always', '@opt.always'], ['off', '@opt.off']],
-  mandyPreload: [['auto', '@opt.mAuto'], ['all', '@opt.mAll'], ['off', '@opt.off']],
   foxPreload: [['auto', '@opt.mAuto'], ['off', '@opt.off']],
 };
-const MANDY_URL = 'https://github.com/ProjectLeonida/mandy.git';
 const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 // Read-only-Kopie von codefloe.com/TrustNo1/Darner auf GTA HUB (das Codefloe-Repo ist seit 03.12.2026 weg).
 const DARNER_MIRROR = 'https://git.gtahub.st/github/codefloe.com--TrustNo1--Darner.git';
 // Darners eigenes Repo auf GTA HUB (seit 03.12.2026, vom Entwickler selbst).
 const DARNER_HOME = 'https://git.gtahub.st/TrustNo1/Darner.git';
-// Ordner des gewählten Projekts (Mandy oder Victory)
-const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : PROJECT === 'foxhound' ? (cfg.foxDir || 'C:\\Dev\\foxhound') : (cfg.mandyDir || 'C:\\Dev\\Mandy'));
+// Ordner des gewählten Projekts (Darner oder foxhound)
+const pdir = () => (PROJECT === 'victory' ? cfg.victoryDir : PROJECT === 'foxhound' ? (cfg.foxDir || 'C:\\Dev\\foxhound') : cfg.victoryDir);
 const FOX_URL = 'https://github.com/readmet3xt-lab/foxhound.git';
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
 const label = (key, v) => tr((OPTIONS[key].find(([k]) => String(k) === String(v)) || [, String(v)])[1]);
@@ -32,9 +30,7 @@ let pendingFp = null;      // Fingerabdruck des laufenden Preloads
 function brand(s) {
   s = String(s);
   if (PROJECT === 'foxhound') return s.replace(/Victorys/g, 'foxhounds').replace(/Victory(?!-NVIDIA)/g, 'foxhound');
-  return PROJECT === 'mandy'
-    ? s.replace(/victory\.exe/g, 'leonida.exe').replace(/Victorys/g, 'Mandys').replace(/Victory/g, 'Mandy')
-    : s.replace(/Victorys/g, 'Darners').replace(/Victory(?!-NVIDIA)/g, 'Darner');
+  return s.replace(/Victorys/g, 'Darners').replace(/Victory(?!-NVIDIA)/g, 'Darner');
 }
 function toast(msg, kind = '') {
   msg = brand(msg);
@@ -167,19 +163,6 @@ function syncSettings() {
     $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, dl === 'off' ? t('hero.noDlss') : `DLSS ${$('#tDlss').textContent}`, fg ? t('hero.fg', { x: '2×' }) : null].filter(Boolean).join('  ·  ');
     return;
   }
-  if (PROJECT !== 'victory') {
-    const seriesS = mv('LEONIDA_MENU_CONSOLE') === 'series-s';
-    const up = mv('LEONIDA_UPSCALE'), sc = mv('LEONIDA_RENDER_SCALE'), fgv = mv('LEONIDA_FRAME_GEN'), cap = mv('LEONIDA_FPS_CAP');
-    const fsr = mv('LEONIDA_FSR_FRAMEGEN') === '1', rt = mv('LEONIDA_BVH_BUILDER') === '1';
-    $('#tProfile').textContent = optLabel('LEONIDA_MENU_CONSOLE', mv('LEONIDA_MENU_CONSOLE'));
-    $('#tRes').textContent = sc ? optLabel('LEONIDA_RENDER_SCALE', sc) : seriesS ? '720p → 1080p' : '1080–1440p';
-    $('#tDlss').textContent = optLabel('LEONIDA_UPSCALE', up);
-    $('#tFg').textContent = rt ? t('tile.off') : fsr ? '2×' : fgv ? `${fgv}×` : 'Auto';
-    $('#tFgType').textContent = rt ? t('tile.rt') : fsr ? 'AMD FSR 3' : 'NVIDIA DLSS';
-    $('#tFps').textContent = optLabel('LEONIDA_FPS_CAP', cap);
-    $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, up === 'dlss' ? 'DLSS' : null, !rt ? t('hero.fg', { x: $('#tFg').textContent }) : 'Raytracing'].filter(Boolean).join('  ·  ');
-    return;
-  }
   const fgX = mv('VICTORY_MENU_FRAMEGEN'), fg = fgX !== '0', dlss = mv('VICTORY_MENU_DLSS'), fps = mv('VICTORY_MENU_FPS');
   const seriesS = mv('VICTORY_MENU_CONSOLE') === 'series-s';
   $('#tProfile').textContent = optLabel('VICTORY_MENU_CONSOLE', mv('VICTORY_MENU_CONSOLE'));
@@ -220,7 +203,7 @@ $('#btnReset').onclick = async () => {
 // Pfade
 function bindPaths() {
   $('#inVictory').value = pdir(); $('#inGame').value = cfg.gameExe;
-  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else if (PROJECT === 'foxhound') cfg.foxDir = v; else cfg.mandyDir = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
+  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else if (PROJECT === 'foxhound') cfg.foxDir = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
   $('#inGame').onchange = (e) => { cfg.gameExe = e.target.value.trim(); save(); refreshSystem(); };
   $('#inBanner').value = cfg.banner || '';
   $('#inBanner').onchange = async (e) => {
@@ -286,7 +269,6 @@ function sourceOrder() {
     return list;
   }
   if (PROJECT === 'foxhound') return [{ id: 'readmet3xt-lab/foxhound', url: FOX_URL, web: 'https://github.com/readmet3xt-lab/foxhound', branch: 'main', original: true }];
-  if (PROJECT !== 'victory') return [{ id: 'ProjectLeonida/mandy', url: MANDY_URL, web: 'https://github.com/ProjectLeonida/mandy', branch: 'main', original: true }];
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
   if (!list.length) return [];
   if (!cfg.updSource || cfg.updSource === 'auto') return list;
@@ -534,8 +516,7 @@ function renderPre() {
 }
 function parsePreload(line) {
   let m;
-  if (/Preloading shaders|Precompiling shaders|Preloading all known pipelines|Translating the title's shaders/.test(line) || (/^Compiling the pipelines earlier runs/.test(line) && !pre.active)) {
-    if (pre.active && !pre.finished && /Precompiling shaders/.test(line)) return;   // Mandys eigenes Vorkompilieren direkt nach „Alles“: weiterlaufen lassen
+  if (/Preloading shaders|Translating the title's shaders/.test(line) || (/^Compiling the pipelines earlier runs/.test(line) && !pre.active)) {
     Object.assign(pre, { active: true, finished: false, t0: Date.now() }); preStep(1); return renderPre(); }
   if (!pre.active) return;
   if (/^Compiling the pipelines earlier runs/.test(line)) { preStep(2); return renderPre(); }
@@ -544,15 +525,15 @@ function parsePreload(line) {
   else if ((m = line.match(/(\d+) shaders in the cache, [\d.]+ s/))) { pre.done = +m[1]; if (pre.total && pre.done > pre.total) pre.total = 0; }
   else if ((m = line.match(/pipelines known, \d+ made before.*?(\d+) to make/))) preStep(2, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+), [\d.]+ s\s*$/))) { if (pre.step !== 2) preStep(2, +m[2]); pre.done = +m[1]; pre.total = +m[2]; }
-  else if (/\d+ made in [\d.]+ s/.test(line) && pre.step === 2 && !(PROJECT !== 'victory' && pre.total === 0)) pre.done = pre.total;
+  else if (/\d+ made in [\d.]+ s/.test(line) && pre.step === 2) pre.done = pre.total;
   else if ((m = line.match(/into the pipeline library: (\d+) pipelines/))) preStep(3, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+) in the library/))) { pre.done = +m[1]; pre.total = +m[2]; }
-  // Mandy schreibt den Bibliotheks-Schritt anders: „N pipelines through the pipeline library“, „n of N into …“,
+  // Andere Schreibweise des Bibliotheks-Schritts: „N pipelines through the pipeline library“, „n of N into …“,
   // am Ende „n of N in the pipeline library, written in …“ oder „… pipeline library … not written …“.
   else if ((m = line.match(/(\d+) pipelines through the pipeline library/))) preStep(3, +m[1]);
   else if ((m = line.match(/(\d+) of (\d+) into the pipeline library/))) { if (pre.step !== 3) preStep(3, +m[2]); pre.done = +m[1]; pre.total = +m[2]; }
   else if (/in the pipeline library, written in|pipeline library (?:is|was) not written/.test(line)) { pre.finished = true; renderPre(); setTimeout(() => { if (pre.finished) { pre.active = false; renderPre(); } }, 6000); return; }
-  else if (/Shaders preloaded in|The preload stopped|preload did not start|^Preload (?:done|skipped|ended).* Starting the game/.test(line) || (PROJECT !== 'victory' && (/Preload of all known pipelines done/.test(line) || (pre.step === 2 && pre.total === 0 && /\d+ made in [\d.]+ s/.test(line))))) {
+  else if (/Shaders preloaded in|The preload stopped|preload did not start|^Preload (?:done|skipped|ended).* Starting the game/.test(line) ) {
     if (/Shaders preloaded in/.test(line) && pendingFp) { cfg.lastPreload = { ...pendingFp, v: 2 }; delete cfg.preloadDismissed; save(); pendingFp = null; }
     pre.finished = true; renderPre();
     setTimeout(() => { pre.active = false; renderPre(); }, 6000);
@@ -606,15 +587,6 @@ $('#btnPlay').onclick = async () => {
     if (!r.ok) return toast(r.msg, 'err');
     appendLog(log, t('msg.starting'));
     if (cfg.foxPreload === 'off') appendLog(log, t('pre.m_off'));
-    setRunning(true);
-    return;
-  }
-  if (PROJECT !== 'victory') {
-    if (mv('LEONIDA_FSR_FRAMEGEN') !== '1' && mv('LEONIDA_BVH_BUILDER') !== '1' && !sys.hags) toast(t('msg.hagsOff'), 'err');
-    const r = await window.vi.game.play({ ...cfg, project: 'mandy', mandyDir: pdir() });
-    if (!r.ok) return toast(r.msg, 'err');
-    appendLog(log, t('msg.starting'));
-    appendLog(log, t('pre.m_' + (cfg.mandyPreload || 'auto')));
     setRunning(true);
     return;
   }
@@ -701,7 +673,7 @@ $('#btnInstall').onclick = async () => {
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');
   $('#btnInstall').disabled = false; $('#btnInstCheck').disabled = false; $('#btnPlay').disabled = false;
-  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else if (PROJECT === 'foxhound') cfg.foxDir = dir; else cfg.mandyDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
+  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else if (PROJECT === 'foxhound') cfg.foxDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
   await refreshSystem(); checkInst(); renderTitleStatus();
 };
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
@@ -724,9 +696,8 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
   // Victory → Darner: einmalig auf C:\Dev\Darner umstellen (der alte Victory-Ordner bleibt liegen) und Maus+Tastatur
   // dort wieder einschalten.
   if (cfg.darnerMig !== 1) { cfg.victoryOld = cfg.victoryDir; cfg.victoryDir = 'C:\\Dev\\Darner'; cfg.mnkMig = 0; cfg.darnerMig = 1; save(); }
-  PROJECT = ['victory', 'foxhound'].includes(cfg.project) ? cfg.project : 'mandy';
+  PROJECT = cfg.project === 'foxhound' ? 'foxhound' : 'victory';
   if (!cfg.foxPreload) cfg.foxPreload = 'auto';
-  if (!cfg.mandyPreload) { cfg.mandyPreload = 'auto'; save(); }
   applyProject();
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
@@ -769,18 +740,17 @@ setTimeout(() => checkSelf(), 2500);
 setInterval(() => checkSelf(), 6 * 3600e3);
 
 
-// ------------------------------------------------------------ Projekt-Umschalter (Mandy / Victory)
+// ------------------------------------------------------------ Projekt-Umschalter (Darner / foxhound)
 function applyProject() {
-  document.body.classList.toggle('p-mandy', PROJECT === 'mandy');
   document.body.classList.toggle('p-victory', PROJECT === 'victory');
   document.body.classList.toggle('p-foxhound', PROJECT === 'foxhound');
   $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
-  $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : PROJECT === 'foxhound' ? 'foxhound · readmet3xt-lab' : 'Mandy · Project Leonida';
+  $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : 'foxhound · readmet3xt-lab';
 }
 async function setProject(p) {
   if (p === PROJECT) return;
   if (running || updating) return toast(t('msg.closeGame'), 'err');
-  PROJECT = ['victory', 'foxhound'].includes(p) ? p : 'mandy';
+  PROJECT = p === 'foxhound' ? 'foxhound' : 'victory';
   cfg.project = PROJECT; save();
   applyProject();
   upd = null; askedFor = null;
@@ -791,6 +761,6 @@ async function setProject(p) {
   await refreshSystem();
   checkInst();
   checkUpdates();
-  toast(t('proj.switched', { p: { victory: 'Darner', foxhound: 'foxhound', mandy: 'Mandy' }[PROJECT] }), 'ok');
+  toast(t('proj.switched', { p: { victory: 'Darner', foxhound: 'foxhound' }[PROJECT] }), 'ok');
 }
 $$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));

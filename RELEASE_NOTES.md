@@ -1,6 +1,5 @@
-## LQID VI Launcher 1.5.3
+## LQID VI Launcher 1.6.0
 
-- **Darner's new home: git.gtahub.st/TrustNo1/Darner.** The developer now publishes Darner there himself (new commits by trustno1-coder, release v2026.12.03.01). It carries Darner's full history, so your Darner folder simply updates on. The old GTA HUB copy of Codefloe and Codefloe itself stay as fallbacks.
-- The Updates page shows "Connected to Darner (GTA HUB · TrustNo1/Darner)".
+- **Mandy removed.** The launcher now covers Darner and foxhound only: the project switch shows DARNER · FOX, and all of Mandy's settings, start, preload, update and install code is gone. If Mandy was selected, the launcher opens on Darner.
 
-**Deutsch:** Darners neues Zuhause ist git.gtahub.st/TrustNo1/Darner – vom Entwickler selbst, mit voller Historie; dein Darner-Ordner aktualisiert einfach weiter. Die Update-Seite zeigt „Verbunden mit Darner (GTA HUB · TrustNo1/Darner)“.
+**Deutsch:** Mandy ist komplett raus – der Umschalter zeigt nur noch DARNER · FOX, Mandys Einstellungen, Start, Vorladen, Updates und Installation sind entfernt. War Mandy gewählt, startet der Launcher mit Darner.
