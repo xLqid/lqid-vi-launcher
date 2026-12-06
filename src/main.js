@@ -120,6 +120,7 @@ const MSG = {
   lqidNone:  ['LQID-Anpassungen passen nicht zu diesem Victory-Stand', 'LQID changes do not fit this Victory state'],
   noCnf:     ['CNF ist noch nicht installiert – unter „CNF installieren“ einrichten.', 'CNF is not installed yet – set it up under “Install CNF”.'],
   cnfNone:   ['noch nicht installiert', 'not installed yet'],
+  cnfBorderless:['Randloses Vollbild: das Spielfenster wird über den ganzen Bildschirm gelegt', 'Borderless fullscreen: the game window is laid over the whole screen'],
   cnfOffline:['Keine Verbindung zu GTA HUB (CNF-Releases)', 'No connection to GTA HUB (CNF releases)'],
   cnfDl:     ['CNF {tag} herunterladen ({mb} MB) …', 'Downloading CNF {tag} ({mb} MB) …'],
   cnfSha:    ['Prüfsumme stimmt (SHA-256 wie in der Release-Notiz).', 'Checksum matches (SHA-256 as in the release notes).'],
@@ -496,7 +497,53 @@ async function cnfPlay(cfg) {
   const a = ['/d', '/c', cmd];
   if (set.CNF_INTRO === '1') a.push('-Intro');
   spawnGame('cmd.exe', a, cur, toolEnv(), (code) => send('game:exit', code));
+  if (set.CNF_BORDERLESS !== '0') cnfBorderless(path.join(cur, 'bin', 'larp.exe'));
   return { ok: true };
+}
+// Randloses Vollbild: CNF öffnet nur ein normales Fenster. Ein kleiner Helfer wartet auf das Fenster von
+// larp.exe aus diesem Ordner, nimmt ihm Rahmen und Titelleiste und legt es über den ganzen Bildschirm, auf
+// dem es liegt (auch über die Taskleiste). Er prüft das, solange das Spiel läuft, falls das Spiel das
+// Fenster selbst zurücksetzt, und endet mit dem Spiel.
+const BORDERLESS_PS = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+Add-Type -Namespace L -Name W -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
+[DllImport("user32.dll")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
+[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+[DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+[DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, int[] i);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+'@
+$exe = $env:LQID_LARP_EXE
+$start = Get-Date; $seen = $false
+while ($true) {
+  $p = Get-Process larp | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
+  if (-not $p) { if ($seen -or ((Get-Date) - $start).TotalSeconds -gt 180) { break }; Start-Sleep -Milliseconds 500; continue }
+  $seen = $true
+  $h = $p.MainWindowHandle
+  if ($h -ne [IntPtr]::Zero -and [L.W]::IsWindowVisible($h)) {
+    $mi = New-Object int[] 10; $mi[0] = 40
+    [void][L.W]::GetMonitorInfo([L.W]::MonitorFromWindow($h, 2), $mi)
+    $r = New-Object int[] 4; [void][L.W]::GetWindowRect($h, $r)
+    $st = [L.W]::GetWindowLongPtr($h, -16).ToInt64()
+    if (($st -band 0x00C40000) -ne 0 -or $r[0] -ne $mi[1] -or $r[1] -ne $mi[2] -or $r[2] -ne $mi[3] -or $r[3] -ne $mi[4]) {
+      $st = ($st -band (-bnot [long]0x01CF0000)) -bor [long]2147483648
+      [void][L.W]::SetWindowLongPtr($h, -16, [IntPtr]$st)
+      [void][L.W]::SetWindowPos($h, [IntPtr]::Zero, $mi[1], $mi[2], $mi[3] - $mi[1], $mi[4] - $mi[2], 0x0260)
+    }
+  }
+  Start-Sleep -Milliseconds $(if (((Get-Date) - $start).TotalSeconds -lt 90) { 700 } else { 2500 })
+}
+`;
+function cnfBorderless(exe) {
+  try {
+    const enc = Buffer.from(BORDERLESS_PS, 'utf16le').toString('base64');
+    const h = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', enc],
+      { env: { ...process.env, LQID_LARP_EXE: exe }, windowsHide: true, stdio: 'ignore', detached: false });
+    h.on('error', () => {});
+    send('game:log', `▸ ${M('cnfBorderless')}`);
+  } catch { /* ohne Helfer läuft das Spiel im Fenster */ }
 }
 ipcMain.handle('game:play', async (_e, cfg) => {
   if (game) return { ok: false, msg: M('running') };
