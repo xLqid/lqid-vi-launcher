@@ -17,7 +17,7 @@ contextBridge.exposeInMainWorld('vi', {
     importImage: (p) => ipcRenderer.invoke('img:import', p),
   },
   menu: { read: (d) => ipcRenderer.invoke('menu:read', d), write: (dir, values) => ipcRenderer.invoke('menu:write', { dir, values }), reset: (d) => ipcRenderer.invoke('menu:reset', d) },
-  inst: { check: (d, project) => ipcRenderer.invoke('inst:check', d, project), run: (d, src, pin, project) => ipcRenderer.invoke('inst:run', d, src, pin, project) },
+  inst: { check: (d, project) => ipcRenderer.invoke('inst:check', d, project), run: (d, src, pin, project, gameExe) => ipcRenderer.invoke('inst:run', d, src, pin, project, gameExe) },
   game: { play: (c) => ipcRenderer.invoke('game:play', c), stop: () => ipcRenderer.invoke('game:stop'), fullscreen: (d) => ipcRenderer.invoke('game:fullscreen', d) },
   self: { check: () => ipcRenderer.invoke('self:check'), install: () => ipcRenderer.invoke('self:install'), page: () => ipcRenderer.invoke('self:page') },
   upd: { check: (repo, sources) => ipcRenderer.invoke('upd:check', { repo, sources }), run: (repo, branch, source, ff) => ipcRenderer.invoke('upd:run', { repo, branch, source, ff }), scan: (known, repo) => ipcRenderer.invoke('src:scan', known, repo), open: (u) => ipcRenderer.send('sys:open', u), build: (repo) => ipcRenderer.invoke('victory:build', repo), history: (repo) => ipcRenderer.invoke('upd:history', repo), rollback: (repo, full) => ipcRenderer.invoke('upd:rollback', { repo, full }) },

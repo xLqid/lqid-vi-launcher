@@ -9,18 +9,19 @@ const LOCAL = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Lo
 const CFG_DIR = path.join(LOCAL, 'LqidVictoryLauncher');
 const CFG_FILE = path.join(CFG_DIR, 'launcher.json');
 const VICTORY_LOGS = path.join(LOCAL, 'victory', 'logs');
-// foxhound (readmet3xt-lab/foxhound): eigenständiger Victory-Fork ohne F1-Menü-Datei – Einstellungen gibt der
-// Launcher als Startparameter von scripts\play-foxhound.ps1 mit (gespeichert in lqid-foxhound-settings.txt).
-const isFox = (dir) => !!dir && fs.existsSync(path.join(dir, 'scripts', 'play-foxhound.ps1')) && !fs.existsSync(path.join(dir, 'scripts', 'play-nvidia.ps1'));
-const projDir = (cfg) => (cfg.project === 'victory' ? cfg.victoryDir : cfg.project === 'foxhound' ? cfg.foxDir || 'C:\\Dev\\foxhound' : cfg.victoryDir);
-const FOX_URL = 'https://github.com/readmet3xt-lab/foxhound.git';
-// Streamline (DLSS + Frame Generation) für foxhound: eigene Einstellung, foxhounds Standardpfad oder der des Launchers.
-const FOX_SL = path.join(LOCAL, 'LqidVictoryLauncher', 'streamline', 'bin', 'x64');
-function foxStreamline() {
-  for (const d of [process.env.VICTORY_STREAMLINE_DIR, 'C:\\dev\\sdk\\streamline-sdk-v2.14.16\\bin\\x64', FOX_SL]) {
-    if (d && fs.existsSync(path.join(d, 'sl.interposer.dll')) && fs.existsSync(path.join(d, 'sl.dlss.dll'))) return d;
-  }
-  return '';
+// CNF („larp“, git.gtahub.st/recklessfish/CNF-Larp): ein angepasstes VIctory, verteilt als fertiges Paket larp.zip in
+// den Releases (configure.cmd richtet ein, series-x.cmd / series-s.cmd starten, F10 im Spiel: DLSS/FSR/Frame Gen).
+// Der Launcher lädt das Paket (SHA-256 gegen die Release-Notiz geprüft) nach <Ordner>\current, die Vorversion
+// bleibt in <Ordner>\previous; data\, cache\ und die geladenen DLSS/Streamline/FSR-Dateien ziehen mit um.
+const CNF_API = 'https://git.gtahub.st/api/v1/repos/recklessfish/CNF-Larp';
+const isCnf = (dir) => !!dir && (fs.existsSync(path.join(dir, '.lqid-cnf')) || fs.existsSync(path.join(dir, 'current', 'series-x.cmd')));
+const cnfCur = (dir) => path.join(dir, 'current');
+const cnfPrev = (dir) => path.join(dir, 'previous');
+const projDir = (cfg) => (cfg.project === 'cnf' ? cfg.cnfDir || 'C:\\Dev\\CNF' : cfg.victoryDir);
+function cnfVersion(d) {
+  try { return JSON.parse(fs.readFileSync(path.join(d, 'lqid-version.json'), 'utf8')); } catch { /* von Hand entpackt */ }
+  try { const b = fs.readFileSync(path.join(d, 'BUILD.txt'), 'utf8').split(/\r?\n/).find((l) => l.trim()); if (b) return { tag: '', name: b.trim().slice(0, 80), date: fs.statSync(path.join(d, 'BUILD.txt')).mtime.toISOString() }; } catch { /* keine */ }
+  return null;
 }
 const WIN_FILE = path.join(CFG_DIR, 'window.json');
 
@@ -49,13 +50,19 @@ function saveBounds() {
 const EXE_FILE = process.env.PORTABLE_EXECUTABLE_FILE || process.execPath;
 const EXE_DIR = path.dirname(EXE_FILE);
 // Victory-Ordner: der Ordner des Launchers, wenn er in Victory liegt – sonst der Standard des Installers.
-const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.existsSync(path.join(d, '.darner-root')) || fs.existsSync(path.join(d, 'scripts', 'play-foxhound.ps1'));
+const isVictory = (d) => fs.existsSync(path.join(d, '.victory-root')) || fs.existsSync(path.join(d, '.darner-root'));
 // Darner (codeberg.org/TrustNo1-Coder/Darner) ist Victory unter neuem Namen: gleiches F1-Menü, gleiche Skripte,
 // nur DARNER_ statt VICTORY_, darner.exe, crates/darner-*. Der Launcher nimmt intern weiter die VICTORY_-Namen und
 // übersetzt beim Lesen/Schreiben der Einstellungen und beim Start.
 const isDarner = (d) => !!d && fs.existsSync(path.join(d, '.darner-root'));
 const DARNER_URL = 'https://git.gtahub.st/TrustNo1/Darner.git';   // seit 03.12.2026 (vorher Codeberg, dann Codefloe)
 const DARNER_LOGS = path.join(LOCAL, 'darner', 'logs');
+// Startskript: seit 05.12.2026 heißt Darners Starter mit -Exe/-Preload/-More scripts\build-darner.ps1
+// (play-nvidia.ps1 ist dort nur noch ein Ein-Klick-Starter mit festen Modi). Vorher und bei Victory: play-nvidia.ps1.
+function playScript(dir) {
+  const b = path.join(dir, 'scripts', 'build-darner.ps1');
+  return isDarner(dir) && fs.existsSync(b) ? b : path.join(dir, 'scripts', 'play-nvidia.ps1');
+}
 function fl(d) {
   return isDarner(d)
     ? { name: 'darner', P: 'DARNER', exe: 'darner.exe', crate: 'darner', settings: 'darner-settings.txt', home: path.join(LOCAL, 'darner'), logs: DARNER_LOGS }
@@ -111,8 +118,21 @@ const MSG = {
   lqidThere: ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) sind drin', 'LQID changes (mouse, crouch, driving) are in'],
   lqidAdd:   ['LQID-Anpassungen (Maus, Ducken, Fahrmodus) einspielen', 'Applying LQID changes (mouse, crouch, driving)'],
   lqidNone:  ['LQID-Anpassungen passen nicht zu diesem Victory-Stand', 'LQID changes do not fit this Victory state'],
-  noFox:     ['foxhound ist noch nicht installiert (scripts\\play-foxhound.ps1 fehlt) – unter „Installieren“ einrichten.', 'foxhound is not installed yet (scripts\\play-foxhound.ps1 missing) – set it up under “Install”.'],
-  iDlssFox:  ['NVIDIA Streamline (DLSS + Frame Generation) herunterladen – ca. 260 MB', 'Downloading NVIDIA Streamline (DLSS + frame generation) – about 260 MB'],
+  noCnf:     ['CNF ist noch nicht installiert – unter „CNF installieren“ einrichten.', 'CNF is not installed yet – set it up under “Install CNF”.'],
+  cnfNone:   ['noch nicht installiert', 'not installed yet'],
+  cnfOffline:['Keine Verbindung zu GTA HUB (CNF-Releases)', 'No connection to GTA HUB (CNF releases)'],
+  cnfDl:     ['CNF {tag} herunterladen ({mb} MB) …', 'Downloading CNF {tag} ({mb} MB) …'],
+  cnfSha:    ['Prüfsumme stimmt (SHA-256 wie in der Release-Notiz).', 'Checksum matches (SHA-256 as in the release notes).'],
+  cnfShaBad: ['Prüfsumme stimmt NICHT mit der Release-Notiz überein – abgebrochen, nichts geändert.', 'Checksum does NOT match the release notes – stopped, nothing changed.'],
+  cnfNoSha:  ['Die Release-Notiz nennt keine Prüfsumme – Datei ungeprüft.', 'The release notes give no checksum – file unchecked.'],
+  cnfUnpack: ['Entpacken …', 'Unpacking …'],
+  cnfMove:   ['Spielstände, Shader-Cache und DLSS/FSR-Dateien übernehmen …', 'Carrying over saves, shader cache and DLSS/FSR files …'],
+  cnfDone:   ['CNF {tag} ist installiert.', 'CNF {tag} is installed.'],
+  cnfFail:   ['CNF konnte nicht installiert werden – siehe Protokoll.', 'CNF could not be installed – see the log.'],
+  cnfNoRel:  ['Kein CNF-Release mit larp.zip gefunden.', 'No CNF release with larp.zip found.'],
+  cnfSetup:  ['Einrichtung von CNF öffnet sich in einem eigenen Fenster – dort Spielordner, Größe und Downloads bestätigen.', 'CNF setup opens in its own window – confirm the game folder, size and downloads there.'],
+  cnfNoPrev: ['Keine vorherige CNF-Version vorhanden.', 'No previous CNF version there.'],
+  cnfNoBuild:['CNF kommt fertig gebaut – nichts zu bauen.', 'CNF comes prebuilt – nothing to build.'],
   lqidSkip:  ['Update installiert – die LQID-Extras (Fahrmodus G, Mausrad, FAHREN/LAUFEN) passen noch nicht dazu. Die Maus geht trotzdem (offizielle Steuerung); die Extras kommen mit dem nächsten Launcher-Update.', 'Update installed – the LQID extras (driving mode G, mouse wheel, DRIVE/WALK) do not fit it yet. The mouse still works (official controls); the extras return with the next launcher update.'],
   lqidBack:  ['Update rückgängig gemacht: ohne passende Maus-Anpassungen würde die Maus nicht mehr gehen. Nimm das Original oder warte auf ein Launcher-Update.', 'Update undone: without matching mouse changes the mouse would stop working. Use the original or wait for a launcher update.'],
   iPatchThere:['LQID-Anpassungen sind schon drin', 'LQID changes are already in'],
@@ -184,13 +204,13 @@ ipcMain.handle('sys:hags', async () => {
   return /HwSchMode\s+REG_DWORD\s+0x2\b/i.test(r.out);
 });
 ipcMain.handle('sys:check', (_e, cfg) => {
-  if (cfg.project === 'foxhound') {
-    const dir = projDir(cfg);
-    return { victory: fs.existsSync(path.join(dir, 'scripts', 'play-foxhound.ps1')), game: fs.existsSync(cfg.gameExe),
-      dlssFiles: !!foxStreamline(), built: fs.existsSync(path.join(dir, 'target', 'release', 'victory.exe')) };
+  if (cfg.project === 'cnf') {
+    const cur = cnfCur(projDir(cfg));
+    return { victory: fs.existsSync(path.join(cur, 'series-x.cmd')), game: fs.existsSync(cfg.gameExe),
+      dlssFiles: fs.existsSync(path.join(cur, 'bin', 'dlss')) || fs.existsSync(path.join(cur, 'bin', 'fsr')), built: fs.existsSync(path.join(cur, 'bin', 'larp.exe')) };
   }
   return {
-    victory: fs.existsSync(path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1')),
+    victory: fs.existsSync(playScript(cfg.victoryDir)),
     game: fs.existsSync(cfg.gameExe),
     dlssFiles: fs.existsSync(path.join(cfg.victoryDir, 'nvidia-sdk', 'Streamline', 'bin', 'x64', 'sl.interposer.dll')),
     built: fs.existsSync(path.join(cfg.victoryDir, 'target', 'release', fl(cfg.victoryDir).exe)),
@@ -229,15 +249,15 @@ ipcMain.handle('sys:fingerprint', async (_e, repo) => {
   return { victory: head, driver };
 });
 // ------------------------------------------------------------ F1-Menü-Datei (gemeinsam mit Victory)
-const menuFile = (dir) => (isFox(dir) ? path.join(dir, 'lqid-foxhound-settings.txt') : path.join(dir, fl(dir).settings));
+const menuFile = (dir) => (isCnf(dir) || /\\CNF$/i.test(dir || '') ? path.join(dir, 'lqid-cnf-settings.txt') : path.join(dir, fl(dir).settings));
 const hasMnk = (dir) => fs.existsSync(path.join(dir, 'crates', `${fl(dir).crate}-hle`, 'src', 'modules', 'mnk.rs'));
 ipcMain.handle('sys:mnk', (_e, dir) => hasMnk(dir));
 ipcMain.handle('menu:read', (_e, dir) => {
   const out = {};
   try {
     for (const line of fs.readFileSync(menuFile(dir), 'utf8').split(/\r?\n/)) {
-      const mm = line.match(/^\s*((?:VICTORY|DARNER|FOX)_[A-Z0-9_]+)\s*=(.*)$/);
-      if (mm) out[isFox(dir) ? mm[1] : toV(mm[1])] = mm[2].trim();
+      const mm = line.match(/^\s*((?:VICTORY|DARNER|CNF)_[A-Z0-9_]+)\s*=(.*)$/);
+      if (mm) out[toV(mm[1])] = mm[2].trim();
     }
   } catch { /* noch keine Datei */ }
   return out;
@@ -248,7 +268,7 @@ ipcMain.handle('menu:write', (_e, { dir, values }) => {
   try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { /* neu */ }
   const left = Object.fromEntries(Object.entries(values).map(([k, v]) => [toD(dir, k), v]));
   lines = lines.map((line) => {
-    const mm = line.match(/^\s*((?:VICTORY|DARNER|FOX)_[A-Z0-9_]+)\s*=/);
+    const mm = line.match(/^\s*((?:VICTORY|DARNER|CNF)_[A-Z0-9_]+)\s*=/);
     if (mm && mm[1] in left) { const v = left[mm[1]]; delete left[mm[1]]; return `${mm[1]}=${v}`; }
     return line;
   });
@@ -264,7 +284,7 @@ ipcMain.handle('menu:reset', (_e, dir) => {
 });
 
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
-ipcMain.on('sys:logs', (_e, project, dir) => { const d = fl(dir || '').logs; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+ipcMain.on('sys:logs', (_e, project, dir) => { const d = isCnf(dir) ? path.join(cnfCur(dir), 'logs') : fl(dir || '').logs; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
   const r = kind === 'file'
@@ -277,7 +297,7 @@ ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
 
 async function victoryRunning() {
   const r = await run('tasklist', ['/NH', '/FO', 'CSV']);
-  return /"(victory|darner)\.exe"/i.test(r.out);
+  return /"(victory|darner|larp)\.exe"/i.test(r.out);
 }
 
 // ------------------------------------------------------------ Spielen
@@ -358,11 +378,13 @@ function cargoBuild(dir, ch) {
 // Datei, die der Launcher nach dem Ende liest, statt über ein neues PowerShell-Fenster.
 function startGame(cfg, what) {
   const dir = cfg.victoryDir;
-  const play = path.join(dir, 'scripts', 'play-nvidia.ps1');
-  const script = (() => { try { return fs.readFileSync(path.join(dir, 'scripts', isDarner(dir) ? 'play-nvidia.ps1' : 'play-foxhound.ps1'), 'utf8'); } catch { return ''; } })();
+  const play = playScript(dir);
+  const script = (() => { try { return fs.readFileSync(isDarner(dir) ? play : path.join(dir, 'scripts', 'play-foxhound.ps1'), 'utf8'); } catch { return ''; } })();
   const restartFile = path.join(dir, 'lqid-restart.txt');
   try { fs.unlinkSync(restartFile); } catch { /* keine */ }
   const a = ['-Exe', cfg.gameExe];
+  // build-darner.ps1 baut sonst mit „fast“ in target\fast – der Launcher baut und nutzt target\release.
+  if (/'fullrelease'/.test(script)) a.push('-Build', 'release');
   if (what === 'preload') a.push('-Preload');
   if (script.includes('NoPreloadWindow')) a.push('-NoPreloadWindow');
   if (script.includes('$More')) a.push('-More', `${fl(dir).P}_LQID_RESTART=${restartFile}`);
@@ -448,7 +470,8 @@ ipcMain.handle('self:install', async () => {
 });
 ipcMain.handle('self:page', () => { if (SELF_REPO) shell.openExternal(`https://github.com/${SELF_REPO}/releases/latest`); });
 function spawnGame(cmd, args, cwd, env, then) {
-  const p = spawn(cmd, args, { cwd, env, windowsHide: true });
+  // stdin leer: ein „pause“ am Ende eines .cmd hält sonst unsichtbar an.
+  const p = spawn(cmd, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
   game = p;
   let ended = false;
   const end = (code) => { if (ended) return; ended = true; if (game === p) game = null; then(code); };
@@ -457,48 +480,30 @@ function spawnGame(cmd, args, cwd, env, then) {
   p.on('exit', (code) => end(code));
 }
 let stopAsked = false;
-// ------------------------------------------------------------ foxhound spielen
+// ------------------------------------------------------------ CNF spielen
 function readKv(file) {
   const out = {};
-  try { for (const l of fs.readFileSync(file, 'utf8').split(/\r?\n/)) { const m = l.match(/^\s*((?:VICTORY|FOX)_[A-Z0-9_]+)\s*=(.*)$/); if (m) out[m[1]] = m[2].trim(); } } catch { /* keine */ }
+  try { for (const l of fs.readFileSync(file, 'utf8').split(/\r?\n/)) { const m = l.match(/^\s*((?:VICTORY|CNF)_[A-Z0-9_]+)\s*=(.*)$/); if (m) out[m[1]] = m[2].trim(); } } catch { /* keine */ }
   return out;
 }
 const psq = (v) => `'${String(v).replace(/'/g, "''")}'`;
-async function foxPlay(cfg) {
+async function cnfPlay(cfg) {
   const dir = projDir(cfg);
-  const play = path.join(dir, 'scripts', 'play-foxhound.ps1');
-  if (!fs.existsSync(play)) return { ok: false, msg: M('noFox') };
-  if (!fs.existsSync(cfg.gameExe)) return { ok: false, msg: M('noGame') };
-  if (needsBuild(dir)) {
-    updating = true;
-    send('game:log', `▸ ${M('autoBuild')}`);
-    const code = await cargoBuild(dir, 'game:log');
-    updating = false;
-    if (code !== 0) { send('game:log', `✗ ${M('autoFail')}`); return { ok: false, msg: M('autoFail') }; }
-    send('game:log', `✓ ${M('built')}`);
-  }
+  const cur = cnfCur(dir);
   const set = readKv(menuFile(dir));
-  const a = [`& ${psq(play)}`, '-Exe', psq(cfg.gameExe)];
-  if (set.FOX_CONSOLE === 'series-s') a.push('-SeriesS');
-  if (set.FOX_RES) a.push('-Res', psq(set.FOX_RES));
-  a.push('-Dlss', psq(set.FOX_DLSS || 'balanced'));
-  if (set.FOX_FRAMEGEN === '1') a.push('-FrameGen');
-  if (/^\d+$/.test(set.FOX_FPS || '')) a.push('-Fps', set.FOX_FPS);
-  if ((cfg.foxPreload || 'auto') === 'off') a.push('-NoPrepare');
-  const more = Object.entries(set).filter(([k]) => k.startsWith('VICTORY_')).map(([k, v]) => `${k}=${psq(v)}`);
-  if (more.length) a.push('-More', `@{${more.join(';')}}`);
-  const env = { ...toolEnv() };
-  const sl = foxStreamline();
-  if (sl) env.VICTORY_STREAMLINE_DIR = sl;
-  spawnGame('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', a.join(' ')], dir, env, (code) => send('game:exit', code));
+  const cmd = set.CNF_CONSOLE === 'series-s' ? 'series-s.cmd' : 'series-x.cmd';
+  if (!fs.existsSync(path.join(cur, cmd))) return { ok: false, msg: M('noCnf') };
+  const a = ['/d', '/c', cmd];
+  if (set.CNF_INTRO === '1') a.push('-Intro');
+  spawnGame('cmd.exe', a, cur, toolEnv(), (code) => send('game:exit', code));
   return { ok: true };
 }
 ipcMain.handle('game:play', async (_e, cfg) => {
   if (game) return { ok: false, msg: M('running') };
   if (updating) return { ok: false, msg: M('updFirst') };
   if (await victoryRunning()) return { ok: false, msg: M('outside') };
-  if (cfg.project === 'foxhound') return foxPlay(cfg);
-  const play = path.join(cfg.victoryDir, 'scripts', 'play-nvidia.ps1');
+  if (cfg.project === 'cnf') return cnfPlay(cfg);
+  const play = playScript(cfg.victoryDir);
   if (!fs.existsSync(play)) return { ok: false, msg: M('noScript') };
   if (!fs.existsSync(cfg.gameExe)) return { ok: false, msg: M('noGame') };
 
@@ -718,6 +723,7 @@ async function useSource(repo, s) {
   return (await run('git', ['-C', repo, 'fetch', '--quiet', 'lqid-src', s.branch], { env: toolEnv(), timeout: 120000 })).code === 0;
 }
 ipcMain.handle('upd:check', async (_e, { repo, sources }) => {
+  if (sources?.[0]?.cnf) return cnfCheck(repo, sources[0]);
   if (!fs.existsSync(path.join(repo, '.git'))) return { ok: false, msg: M('noGit') };
   const head = await git(repo, ['log', '-1', '--format=%h|%cI|%s']);
   const [hash, date, subject] = head.out.split('|');
@@ -753,12 +759,11 @@ async function hasVcTools() {
   return r.out.trim().length > 0;
 }
 async function instState(dir, project) {
-  if (project === 'foxhound') {
-    return {
-      git: await has('git', ['--version']), vc: await hasVcTools(), rust: await has('cargo', ['--version']),
-      repo: fs.existsSync(path.join(dir, '.git')), dlss: !!foxStreamline(),
-      built: fs.existsSync(path.join(dir, 'target', 'release', 'victory.exe')), lqid: true,
-    };
+  if (project === 'cnf') {
+    const cur = cnfCur(dir);
+    const pkg = fs.existsSync(path.join(cur, 'series-x.cmd'));
+    return { git: true, vc: true, rust: true, lqid: true, repo: pkg, built: pkg,
+      dlss: pkg && fs.existsSync(path.join(dir, '.lqid-cnf-configured')) };
   }
   return {
     git: await has('git', ['--version']),
@@ -771,9 +776,9 @@ async function instState(dir, project) {
   };
 }
 ipcMain.handle('inst:check', (_e, dir, project) => instState(dir, project));
-ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project) => {
-  const fox = project === 'foxhound';
-  const own = fox;   // foxhound: kein LQID-Patch
+ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project, gameExe) => {
+  if (project === 'cnf') return cnfSetup(dir, gameExe);
+  const own = false;
   if (game || updating) return { ok: false, msg: M('stillRun') };
   updating = true;
   const env = toolEnv();
@@ -806,7 +811,7 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project) => {
     if (!st.repo) {
       if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) return fail('clone', M('iDirBusy'));
       fs.mkdirSync(path.dirname(dir), { recursive: true });
-      const c = await stepRun('clone', M('iClone'), 'git', fox ? ['clone', FOX_URL, dir] : ['clone', srcUrl || REPO_URL, dir]);
+      const c = await stepRun('clone', M('iClone'), 'git', ['clone', srcUrl || REPO_URL, dir]);
       if (c !== 0) return fail('clone', M('iFailClone'));
       // Fester Stand (letzter Original-Stand aus einem Spiegel): genau diesen Commit nehmen, nicht die Spitze der Kopie.
       if (!own && pin && (await stepRun('clone', M('iClone'), 'git', ['-C', dir, 'reset', '--hard', pin])) !== 0) return fail('clone', M('iFailClone'));
@@ -820,26 +825,14 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project) => {
     done('patch', true);
     // 6) NVIDIA-Dateien (DLSS / Frame Generation)
     st = await instState(dir, project);
-    if (!st.dlss && fox) {
-      // NVIDIAs Streamline-SDK (DLSS + Frame Generation) aus NVIDIAs GitHub, nur bin\x64 wird behalten.
-      const url = 'https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip';
-      const tmp = path.join(os.tmpdir(), 'lqid-streamline');
-      const ps1 = `$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $t=${psq(tmp)}; Remove-Item $t -Recurse -Force -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force $t | Out-Null; ` +
-        `Invoke-WebRequest -UseBasicParsing -Uri ${psq(url)} -OutFile (Join-Path $t 'sl.zip'); Expand-Archive (Join-Path $t 'sl.zip') (Join-Path $t 'x') -Force; ` +
-        `$f = Get-ChildItem (Join-Path $t 'x') -Recurse -Filter 'sl.interposer.dll' | Where-Object { $_.FullName -match '\\bin\\x64\\sl\.interposer\.dll$' -and $_.FullName -notmatch '\\development\\' } | Select-Object -First 1; ` +
-        `if (-not $f) { throw 'no bin\x64 in the Streamline archive' }; New-Item -ItemType Directory -Force ${psq(FOX_SL)} | Out-Null; Copy-Item (Join-Path $f.DirectoryName '*') ${psq(FOX_SL)} -Recurse -Force; Remove-Item $t -Recurse -Force; 'Streamline: ' + ${psq(FOX_SL)}`;
-      const c = await stepRun('dlss', M('iDlssFox'), 'powershell.exe', ['-NoProfile', '-Command', ps1], dir);
-      if (c !== 0) send('inst:log', `✗ ${M('iDlssFail')}`);
-      done('dlss', c === 0 && !!foxStreamline());
-    } else if (!st.dlss) {
+    if (!st.dlss) {
       const sdk = path.join(dir, 'scripts', 'get-nvidia-sdks.ps1');
       const c = await stepRun('dlss', M('iDlss'), 'powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', sdk], dir);
       if (c !== 0) send('inst:log', `✗ ${M('iDlssFail')}`);
       done('dlss', c === 0);
     } else done('dlss', true);
     // 7) Bauen
-    const b = fox ? await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', 'victory'], dir)
-      : await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', fl(dir).crate], dir);
+    const b = await stepRun('build', M('build'), 'cargo', ['build', '--release', '--locked', '-p', fl(dir).crate], dir);
     if (b !== 0) return fail('build', M('fail'));
     done('build', true);
     updating = false;
@@ -853,13 +846,7 @@ ipcMain.handle('inst:run', async (_e, dir, srcUrl, pin, project) => {
 
 ipcMain.handle('victory:build', async (_e, repo) => {
   if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
-  if (isFox(repo)) {
-    updating = true;
-    send('upd:log', `▸ ${M('build')}`);
-    const c = await cargoBuild(repo, 'upd:log');
-    updating = false;
-    return { ok: c === 0, msg: c === 0 ? M('built') : M('fail') };
-  }
+  if (isCnf(repo)) return { ok: false, msg: M('cnfNoBuild') };
   updating = true;
   await ensureLqid(repo, 'upd:log');
   send('upd:log', `▸ ${M('build')}`);
@@ -876,6 +863,10 @@ ipcMain.handle('victory:build', async (_e, repo) => {
 // ------------------------------------------------------------ Frühere Versionen (zurück zu einem alten Stand)
 // Aus Gits eigenem Verlauf (reflog): jeder Stand, auf dem Victory hier schon war, mit dem Zeitpunkt, ab dem er lief.
 ipcMain.handle('upd:history', async (_e, repo) => {
+  if (isCnf(repo)) {
+    const v = cnfVersion(cnfPrev(repo));
+    return v && fs.existsSync(path.join(cnfPrev(repo), 'series-x.cmd')) ? [{ full: '0'.repeat(40), hash: v.tag || '?', date: v.date, subject: v.name || '' }] : [];
+  }
   const cur = (await git(repo, ['rev-parse', 'HEAD'])).out.trim();
   const r = await git(repo, ['reflog', '-n', '80', '--date=iso-strict', '--format=%H%x1f%h%x1f%gd%x1f%cI%x1f%s']);
   if (r.code !== 0) return [];
@@ -895,6 +886,18 @@ ipcMain.handle('upd:history', async (_e, repo) => {
 });
 ipcMain.handle('upd:rollback', async (_e, { repo, full }) => {
   if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  if (isCnf(repo)) {
+    // CNF: Vorversion zurück; Spielstände, Cache und DLSS/FSR-Dateien ziehen mit.
+    const cur = cnfCur(repo), prev = cnfPrev(repo), swap = path.join(repo, 'swap.tmp');
+    if (!fs.existsSync(path.join(prev, 'series-x.cmd'))) return { ok: false, msg: M('cnfNoPrev') };
+    try {
+      moveKeep(cur, prev, 'upd:log');
+      fs.rmSync(swap, { recursive: true, force: true });
+      fs.renameSync(cur, swap); fs.renameSync(prev, cur); fs.renameSync(swap, prev);
+      const v = cnfVersion(cur) || {};
+      return { ok: true, msg: M('rbDone', { h: v.tag || v.name || '' }) };
+    } catch (e) { send('upd:log', String(e)); return { ok: false, msg: M('rbFail') }; }
+  }
   if (!/^[0-9a-f]{40}$/.test(full || '')) return { ok: false, msg: M('rbFail') };
   updating = true;
   try {
@@ -905,7 +908,7 @@ ipcMain.handle('upd:rollback', async (_e, { repo, full }) => {
     send('upd:log', `▸ ${M('rbGo', { h: short })}`);
     const r = await git(repo, ['reset', '--hard', full]);
     if (r.code !== 0) { send('upd:log', r.out); return { ok: false, msg: M('rbFail') }; }
-    if (!isFox(repo)) await ensureLqid(repo, 'upd:log');
+    await ensureLqid(repo, 'upd:log');
     send('upd:log', `▸ ${M('build')}`);
     const code = await cargoBuild(repo, 'upd:log');
     return code === 0 ? { ok: true, msg: M('rbDone', { h: short }) } : { ok: false, msg: M('fail') };
@@ -913,6 +916,13 @@ ipcMain.handle('upd:rollback', async (_e, { repo, full }) => {
 });
 ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
   if (game || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  if (source?.cnf) {
+    updating = true;
+    try {
+      const ok = await cnfInstall(repo, 'upd:log').catch((e) => { send('upd:log', String(e)); return false; });
+      return ok ? { ok: true, msg: M('done') } : { ok: false, msg: M('cnfFail') };
+    } finally { updating = false; }
+  }
   updating = true;
   const step = (label, cmd, args) => new Promise((resolve) => {
     send('upd:log', `▸ ${label}`);
@@ -921,16 +931,6 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
     p.on('error', (e) => { send('upd:log', String(e)); resolve(1); });
     p.on('exit', (c) => resolve(c ?? 1));
   });
-  if (isFox(repo)) {
-    // foxhound: Update holen (eigene Änderungen vorher in lqid-local.patch), bauen – ohne LQID-Patch.
-    const d = await git(repo, ['diff', '--binary']);
-    if (d.code === 0 && d.out.trim()) { fs.writeFileSync(path.join(repo, 'lqid-local.patch'), d.out + '\n'); send('upd:log', `▸ ${M('saveLocal')}`); await git(repo, ['checkout', '--', '.']); }
-    let c = (await useSource(repo, source)) ? 0 : 1;
-    if (c === 0) c = await step(M('dl'), 'git', ff ? ['merge', '--ff-only', `lqid-src/${source.branch}`] : ['reset', '--hard', `lqid-src/${source.branch}`]);
-    if (c === 0) { send('upd:log', `▸ ${M('build')}`); c = await cargoBuild(repo, 'upd:log'); }
-    updating = false;
-    return { ok: c === 0, msg: c === 0 ? M('done') : M('fail') };
-  }
   // Eigene Änderungen sichern, Update holen, dann die passenden LQID-Anpassungen einspielen.
   // Passen sie nicht zum neuen Stand, wird das Update zurückgenommen (sonst ginge die Maus nicht mehr).
   const prev = (await git(repo, ['rev-parse', 'HEAD'])).out.trim();
@@ -973,3 +973,114 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
   return { ok: code === 0, msg: code === 0 ? M('done') : M('fail') };
 });
 
+
+
+// ------------------------------------------------------------ CNF: Paket laden, Update, vorherige Version
+const CNF_KEEP = [['data'], ['cache'], ['bin', 'dlss'], ['bin', 'streamline'], ['bin', 'fsr'], ['game-dir.txt'], ['bindings.ini']];
+async function cnfReleases() {
+  const r = await fetch(`${CNF_API}/releases?limit=10`, { headers: { 'User-Agent': 'LQID-VI-Launcher', Accept: 'application/json' } });
+  if (!r.ok) throw new Error(`GTA HUB ${r.status}`);
+  return (await r.json()).filter((x) => !x.draft && !x.prerelease && (x.assets || []).some((a) => a.name === 'larp.zip' && a.size > 0));
+}
+// options.ini: die neue Datei des Pakets, aber mit den Werten, die schon gesetzt waren (gleicher Schlüssel).
+function mergeIni(oldFile, newFile) {
+  let old; try { old = fs.readFileSync(oldFile, 'utf8'); } catch { return; }
+  const vals = {};
+  for (const l of old.split(/\r?\n/)) { const m = l.match(/^\s*([^#;\[\s][^=]*?)\s*=\s*(.*)$/); if (m) vals[m[1]] = m[2]; }
+  let neu; try { neu = fs.readFileSync(newFile, 'utf8'); } catch { fs.copyFileSync(oldFile, newFile); return; }
+  const eol = neu.includes('\r\n') ? '\r\n' : '\n';
+  fs.writeFileSync(newFile, neu.split(/\r?\n/).map((l) => {
+    const m = l.match(/^(\s*)([^#;\[\s][^=]*?)(\s*=\s*)(.*)$/);
+    return m && m[2] in vals ? m[1] + m[2] + m[3] + vals[m[2]] : l;
+  }).join(eol));
+}
+function moveKeep(from, to, ch) {
+  for (const parts of CNF_KEEP) {
+    const a = path.join(from, ...parts), b = path.join(to, ...parts);
+    if (!fs.existsSync(a)) continue;
+    try {
+      fs.rmSync(b, { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(b), { recursive: true });
+      fs.renameSync(a, b);
+    } catch (e) { send(ch, `! ${parts.join('\\')}: ${e.message}`); }
+  }
+}
+function findPkg(root, depth = 0) {
+  if (fs.existsSync(path.join(root, 'series-x.cmd'))) return root;
+  if (depth > 2) return '';
+  for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) { const f = findPkg(path.join(root, d.name), depth + 1); if (f) return f; }
+  return '';
+}
+async function cnfInstall(dir, ch) {
+  const rel = (await cnfReleases())[0];
+  if (!rel) { send(ch, `✗ ${M('cnfNoRel')}`); return false; }
+  const asset = rel.assets.find((a) => a.name === 'larp.zip');
+  send(ch, `▸ ${M('cnfDl', { tag: rel.tag_name, mb: (asset.size / 1048576).toFixed(1) })}`);
+  const r = await fetch(asset.browser_download_url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
+  if (!r.ok) throw new Error(`Download ${r.status}`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  const want = ((rel.body || '').match(/SHA-?256:\s*([0-9a-f]{64})/i) || [])[1];
+  const got = require('crypto').createHash('sha256').update(buf).digest('hex');
+  if (want && want.toLowerCase() !== got) { send(ch, `✗ ${M('cnfShaBad')}`); return false; }
+  send(ch, want ? `✓ ${M('cnfSha')}` : `! ${M('cnfNoSha')}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const tmp = path.join(dir, 'new.tmp');
+  fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+  const zip = path.join(tmp, 'larp.zip');
+  fs.writeFileSync(zip, buf);
+  send(ch, `▸ ${M('cnfUnpack')}`);
+  const x = await run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${psq(zip)} -DestinationPath ${psq(path.join(tmp, 'x'))} -Force`]);
+  if (x.code !== 0) { send(ch, x.out || x.err || 'Expand-Archive'); return false; }
+  const pkg = findPkg(path.join(tmp, 'x'));
+  if (!pkg) { send(ch, '✗ series-x.cmd fehlt im Paket'); return false; }
+  const cur = cnfCur(dir), prev = cnfPrev(dir);
+  if (fs.existsSync(cur)) {
+    send(ch, `▸ ${M('cnfMove')}`);
+    moveKeep(cur, pkg, ch);
+    mergeIni(path.join(cur, 'options.ini'), path.join(pkg, 'options.ini'));
+    fs.rmSync(prev, { recursive: true, force: true });
+    fs.renameSync(cur, prev);
+  }
+  fs.renameSync(pkg, cur);
+  fs.writeFileSync(path.join(cur, 'lqid-version.json'), JSON.stringify({ tag: rel.tag_name, name: rel.name || rel.tag_name, date: rel.published_at, sha256: got }, null, 2));
+  fs.writeFileSync(path.join(dir, '.lqid-cnf'), 'LQID VI Launcher: CNF\n');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  send(ch, `✓ ${M('cnfDone', { tag: rel.tag_name })}`);
+  return true;
+}
+async function cnfCheck(dir, source) {
+  if (!fs.existsSync(path.join(cnfCur(dir), 'series-x.cmd'))) return { ok: false, msg: M('noCnf') };
+  const v = cnfVersion(cnfCur(dir)) || {};
+  let list;
+  try { list = await cnfReleases(); } catch { return { ok: false, msg: M('cnfOffline'), hash: v.tag || '–', date: v.date, subject: v.name || '' }; }
+  const newer = v.tag ? list.filter((x) => x.tag_name !== v.tag && new Date(x.published_at) > new Date(v.date || 0)) : list.slice(0, 1);
+  return { ok: true, source, fellBack: false, branch: 'release', ff: true, hash: v.tag || '?', date: v.date, subject: v.name || '',
+    behind: newer.length, log: newer.map((x) => ({ hash: x.tag_name, date: x.published_at, subject: x.name || x.tag_name })) };
+}
+async function cnfSetup(dir, gameExe) {
+  if (game || updating) return { ok: false, msg: M('stillRun') };
+  updating = true;
+  try {
+    if (!fs.existsSync(path.join(cnfCur(dir), 'series-x.cmd'))) {
+      send('inst:step', { id: 'clone', state: 'run' });
+      const ok = await cnfInstall(dir, 'inst:log').catch((e) => { send('inst:log', String(e)); return false; });
+      send('inst:step', { id: 'clone', state: ok ? 'ok' : 'err' });
+      if (!ok) return { ok: false, msg: M('cnfFail') };
+    } else send('inst:step', { id: 'clone', state: 'ok' });
+    fs.writeFileSync(path.join(dir, '.lqid-cnf'), 'LQID VI Launcher: CNF\n');
+    // configure.cmd fragt selbst (Spielordner, Größe, Add-ons, DLSS/Streamline/FSR, Treiber-Einstellung) –
+    // in einem eigenen Fenster, der Launcher wartet, bis es zu ist.
+    send('inst:step', { id: 'dlss', state: 'run' });
+    send('inst:log', `▸ ${M('cnfSetup')}`);
+    const gd = gameExe && fs.existsSync(gameExe) ? path.dirname(gameExe) : '';
+    const c = await new Promise((resolve) => {
+      const args = ['/d', '/c', 'start', '"CNF – configure"', '/wait', 'cmd.exe', '/d', '/c', 'configure.cmd'];
+      if (gd && !fs.existsSync(path.join(dir, '.lqid-cnf-configured'))) args.push('-GameDir', `"${gd}"`);
+      const p = spawn('cmd.exe', args, { cwd: cnfCur(dir), windowsVerbatimArguments: true, windowsHide: false });
+      p.on('error', () => resolve(1)); p.on('exit', (code) => resolve(code ?? 1));
+    });
+    if (c === 0) fs.writeFileSync(path.join(dir, '.lqid-cnf-configured'), new Date().toISOString());
+    send('inst:step', { id: 'dlss', state: c === 0 ? 'ok' : 'err' });
+    return c === 0 ? { ok: true, msg: M('iDone') } : { ok: false, msg: M('fail') };
+  } finally { updating = false; }
+}
