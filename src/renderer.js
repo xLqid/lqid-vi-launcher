@@ -10,9 +10,14 @@ const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 const DARNER_MIRROR = 'https://git.gtahub.st/github/codefloe.com--TrustNo1--Darner.git';
 // Darners eigenes Repo auf GTA HUB (seit 03.12.2026, vom Entwickler selbst).
 const DARNER_HOME = 'https://git.gtahub.st/TrustNo1/Darner.git';
-// Ordner des gewählten Projekts (Darner oder CNF)
-const pdir = () => (PROJECT === 'cnf' ? (cfg.cnfDir || 'C:\\Dev\\CNF') : cfg.victoryDir);
-const CNF_WEB = 'https://git.gtahub.st/recklessfish/CNF-Larp';
+// Paket-Projekte (fertige Pakete aus Releases): CNF von GTA HUB, larp (larp-amd) von GitHub.
+const PKGUI = {
+  cnf: { name: 'CNF', dirKey: 'cnfDir', def: 'C:\\Dev\\CNF', P: 'CNF', repo: 'recklessfish/CNF-Larp', web: 'https://git.gtahub.st/recklessfish/CNF-Larp', kicker: 'CNF · recklessfish' },
+  larp: { name: 'larp', dirKey: 'larpDir', def: 'C:\\Dev\\larp', P: 'LARP', repo: 'iceboerg00/larp-amd', web: 'https://github.com/iceboerg00/larp-amd', kicker: 'larp · iceboerg00' },
+};
+const PNAME = { victory: 'Darner', cnf: 'CNF', larp: 'larp' };
+// Ordner des gewählten Projekts
+const pdir = () => (PKGUI[PROJECT] ? (cfg[PKGUI[PROJECT].dirKey] || PKGUI[PROJECT].def) : cfg.victoryDir);
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
 const label = (key, v) => tr((OPTIONS[key].find(([k]) => String(k) === String(v)) || [, String(v)])[1]);
 const LOC = () => (LANG === 'en' ? 'en-GB' : 'de-DE');
@@ -28,7 +33,7 @@ let pendingFp = null;      // Fingerabdruck des laufenden Preloads
 // Meldungen aus dem Hauptprozess nennen „Victory“ – hier mit dem Namen des gewählten Projekts.
 function brand(s) {
   s = String(s);
-  if (PROJECT === 'cnf') return s.replace(/Victorys/g, 'CNFs').replace(/Victory(?!-NVIDIA)/g, 'CNF');
+  if (PKGUI[PROJECT]) { const n = PKGUI[PROJECT].name; return s.replace(/Victorys/g, `${n}s`).replace(/Victory(?!-NVIDIA)/g, n); }
   return s.replace(/Victorys/g, 'Darners').replace(/Victory(?!-NVIDIA)/g, 'Darner');
 }
 function toast(msg, kind = '') {
@@ -152,14 +157,15 @@ function syncSettings() {
     row.classList.toggle('dis', !!(it.dependsOn && !it.dependsOn[1](mv(it.dependsOn[0]))));
   });
   // Startseite
-  if (PROJECT === 'cnf') {
-    const seriesS = mv('CNF_CONSOLE') === 'series-s';
+  if (PKGUI[PROJECT]) {
+    const P = PKGUI[PROJECT].P;
+    const seriesS = mv(`${P}_CONSOLE`) === 'series-s';
     $('#tProfile').textContent = seriesS ? 'Series S' : 'Series X';
     $('#tRes').textContent = 'options.ini';
     $('#tDlss').textContent = t('tile.inGame');
     $('#tFg').textContent = t('tile.inGame');
     $('#tFgType').textContent = 'DLSS / FSR';
-    $('#tFps').textContent = 'options.ini';
+    $('#tFps').textContent = PROJECT === 'larp' ? `${mv('LARP_FPS') || '60'} FPS` : 'options.ini';
     $('#heroSub').textContent = [$('#tProfile').textContent, t('tile.cnfHint')].join('  ·  ');
     return;
   }
@@ -203,7 +209,7 @@ $('#btnReset').onclick = async () => {
 // Pfade
 function bindPaths() {
   $('#inVictory').value = pdir(); $('#inGame').value = cfg.gameExe;
-  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else if (PROJECT === 'cnf') cfg.cnfDir = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
+  $('#inVictory').onchange = (e) => { const v = e.target.value.trim(); if (PROJECT === 'victory') cfg.victoryDir = v; else if (PKGUI[PROJECT]) cfg[PKGUI[PROJECT].dirKey] = v; save(); refreshSystem(); loadMenu(); checkUpdates(true); };
   $('#inGame').onchange = (e) => { cfg.gameExe = e.target.value.trim(); save(); refreshSystem(); };
   $('#inBanner').value = cfg.banner || '';
   $('#inBanner').onchange = async (e) => {
@@ -268,7 +274,7 @@ function sourceOrder() {
     list.push({ id: 'codefloe.com/TrustNo1/Darner', url: DARNER_URL, web: DARNER_URL.replace(/\.git$/, ''), branch: 'main', original: true });
     return list;
   }
-  if (PROJECT === 'cnf') return [{ id: 'recklessfish/CNF-Larp', cnf: true, url: CNF_WEB, web: CNF_WEB, branch: 'release', original: true }];
+  if (PKGUI[PROJECT]) { const k = PKGUI[PROJECT]; return [{ id: k.repo, pkg: PROJECT, url: k.web, web: k.web, branch: 'release', original: true }]; }
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
   if (!list.length) return [];
   if (!cfg.updSource || cfg.updSource === 'auto') return list;
@@ -580,8 +586,8 @@ $('#btnPlay').onclick = async () => {
   if (running) { await window.vi.game.stop(); return; }
   const sys = await refreshSystem();
   const log = $('#gameLog'); log.dataset.fresh = '1';
-  if (PROJECT === 'cnf') {
-    const r = await window.vi.game.play({ ...cfg, project: 'cnf', cnfDir: pdir() });
+  if (PKGUI[PROJECT]) {
+    const r = await window.vi.game.play({ ...cfg, project: PROJECT, [PKGUI[PROJECT].dirKey]: pdir() });
     if (!r.ok) return toast(r.msg, 'err');
     appendLog(log, t('msg.starting'));
     setRunning(true);
@@ -627,7 +633,7 @@ $('#btnGraphics').onclick = () => window.vi.sys.graphics();
 
 // ------------------------------------------------------------ Victory installieren
 const ISTEPS_ALL = ['git', 'vc', 'rust', 'clone', 'patch', 'dlss', 'build'];
-const isteps = () => (PROJECT === 'cnf' ? ['clone', 'dlss'] : ISTEPS_ALL);
+const isteps = () => (PKGUI[PROJECT] ? ['clone', 'dlss'] : ISTEPS_ALL);
 const istate = {};
 let installing = false;
 function renderInst() {
@@ -639,7 +645,7 @@ function renderInst() {
     const li = document.createElement('li'); li.className = s;
     const icon = s === 'ok' ? '✓' : s === 'err' ? '!' : String(n + 1);
     const label = { ok: 'inst.sOk', missing: 'inst.sMissing', run: 'inst.sRun', err: 'inst.sErr', auto: 'inst.sAuto' }[s];
-    li.innerHTML = `<span class="ic">${icon}</span><span class="nm">${esc(t('inst.' + (PROJECT === 'cnf' ? { clone: 'cnfClone', dlss: 'cnfSetup' }[id] : id)))}</span><span class="st">${esc(t(label))}</span>`;
+    li.innerHTML = `<span class="ic">${icon}</span><span class="nm">${esc(t('inst.' + (PKGUI[PROJECT] ? { clone: `${PROJECT}Clone`, dlss: `${PROJECT}Setup` }[id] : id)))}</span><span class="st">${esc(t(label))}</span>`;
     ul.appendChild(li);
   });
   $('#instSummary').textContent = open === 1 ? t('inst.todo1') : open ? t('inst.todo', { n: open }) : t('inst.all');
@@ -670,7 +676,7 @@ $('#btnInstall').onclick = async () => {
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');
   $('#btnInstall').disabled = false; $('#btnInstCheck').disabled = false; $('#btnPlay').disabled = false;
-  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else if (PROJECT === 'cnf') cfg.cnfDir = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
+  if (r.ok) { if (PROJECT === 'victory') cfg.victoryDir = dir; else if (PKGUI[PROJECT]) cfg[PKGUI[PROJECT].dirKey] = dir; save(); $('#inVictory').value = dir; await loadMenu(); checkUpdates(); }
   await refreshSystem(); checkInst(); renderTitleStatus();
 };
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
@@ -693,11 +699,11 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
   // Victory → Darner: einmalig auf C:\Dev\Darner umstellen (der alte Victory-Ordner bleibt liegen) und Maus+Tastatur
   // dort wieder einschalten.
   if (cfg.darnerMig !== 1) { cfg.victoryOld = cfg.victoryDir; cfg.victoryDir = 'C:\\Dev\\Darner'; cfg.mnkMig = 0; cfg.darnerMig = 1; save(); }
-  PROJECT = cfg.project === 'cnf' ? 'cnf' : 'victory';
+  PROJECT = PKGUI[cfg.project] ? cfg.project : 'victory';
   applyProject();
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
-  bindPaths(); applyBanner();
+  bindPaths(); applyBanner(); renderSaves();
   $('#inDir').value = pdir(); checkInst();
   await loadMenu();
   renderTitleStatus();
@@ -736,7 +742,7 @@ setTimeout(() => checkSelf(), 2500);
 setInterval(() => checkSelf(), 6 * 3600e3);
 
 
-// ------------------------------------------------------------ Projekt-Umschalter (Darner / CNF)
+// ------------------------------------------------------------ Projekt-Umschalter (Darner / CNF / larp)
 // Woher das gewählte Projekt stammt: Plattform + Repo, nach der Quelle, aus der das letzte Update kam.
 const HOSTS = { 'github.com': 'GitHub', 'git.gtahub.st': 'GTA HUB', 'codefloe.com': 'Codefloe', 'codeberg.org': 'Codeberg', 'gitlab.com': 'GitLab' };
 function renderProjSrc() {
@@ -753,15 +759,18 @@ function renderProjSrc() {
 }
 function applyProject() {
   document.body.classList.toggle('p-victory', PROJECT === 'victory');
+  document.body.classList.toggle('p-pkg', !!PKGUI[PROJECT]);
   document.body.classList.toggle('p-cnf', PROJECT === 'cnf');
+  document.body.classList.toggle('p-larp', PROJECT === 'larp');
+  const ready = $('#gameLog .muted[data-i18n]'); if (ready) ready.dataset.i18n = PKGUI[PROJECT] ? 'console.readyPkg' : 'console.ready';
   $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
-  $('#heroKicker').textContent = PROJECT === 'victory' ? 'Darner · TrustNo1-Coder' : 'CNF · larp';
+  $('#heroKicker').textContent = PKGUI[PROJECT] ? PKGUI[PROJECT].kicker : 'Darner · TrustNo1-Coder';
   renderProjSrc();
 }
 async function setProject(p) {
   if (p === PROJECT) return;
   if (running || updating) return toast(t('msg.closeGame'), 'err');
-  PROJECT = p === 'cnf' ? 'cnf' : 'victory';
+  PROJECT = PKGUI[p] ? p : 'victory';
   cfg.project = PROJECT; save();
   applyProject();
   upd = null; askedFor = null;
@@ -772,6 +781,35 @@ async function setProject(p) {
   await refreshSystem();
   checkInst();
   checkUpdates();
-  toast(t('proj.switched', { p: { victory: 'Darner', cnf: 'CNF' }[PROJECT] }), 'ok');
+  renderSaves();
+  toast(t('proj.switched', { p: PNAME[PROJECT] }), 'ok');
 }
 $$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));
+
+// ------------------------------------------------------------ Spielstände zwischen den Projekten
+async function renderSaves() {
+  const box = $('#savesList'); if (!box) return;
+  const list = await window.vi.saves.info(cfg);
+  const here = list.find((x) => x.id === PROJECT);
+  $('#savesTo').textContent = t('saves.to', { p: PNAME[PROJECT] });
+  box.innerHTML = '';
+  for (const x of list) {
+    const row = document.createElement('div'); row.className = 'row';
+    const when = x.time ? fmtDate(x.time) : t('saves.none');
+    const mine = x.id === PROJECT;
+    row.innerHTML = `<div class="rl"><b>${esc(x.name)}${mine ? ` · ${esc(t('saves.current'))}` : ''}</b><small>${esc(when)}</small></div>`;
+    if (!mine) {
+      const b = document.createElement('button'); b.className = 'btn ghost'; b.textContent = t('saves.take', { p: PNAME[PROJECT] });
+      b.disabled = !x.time;
+      b.onclick = async () => {
+        const warn = here?.time ? t('saves.confirmOver', { from: x.name, to: PNAME[PROJECT], t: fmtDate(here.time) }) : t('saves.confirm', { from: x.name, to: PNAME[PROJECT] });
+        if (!confirm(warn)) return;
+        const r = await window.vi.saves.copy(cfg, x.id, PROJECT);
+        toast(r.msg, r.ok ? 'ok' : 'err');
+        renderSaves();
+      };
+      row.appendChild(b);
+    }
+    box.appendChild(row);
+  }
+}

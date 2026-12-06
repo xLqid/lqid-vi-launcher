@@ -61,7 +61,19 @@ const CNF_SCHEMA = [
   ] },
 ];
 let PROJECT = 'victory';
-const schema = () => (PROJECT === 'cnf' ? CNF_SCHEMA : VICTORY_SCHEMA);
+// larp (iceboerg00/larp-amd): auch im Spiel mit F10; der Launcher setzt vor dem Start darner_mouse und frame_rate in options.ini.
+const LARP_SCHEMA = [
+  { id: 'perf', title: { de: 'Start', en: 'Start' }, note: { de: 'DLSS/FSR, Frame Generation und Reflex stellst du im Spiel mit F10 ein, F9 zeigt die Leistung. Tasten stehen in bindings.ini im larp-Ordner (Darners Format).', en: 'DLSS/FSR, frame generation and Reflex are set in the game with F10, F9 shows performance. Keys live in bindings.ini in the larp folder (Darner’s format).' }, items: [
+    { v: 'LARP_DARNER', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Maus & Tastatur wie Darner', en: 'Mouse & keyboard like Darner' }, h: { de: 'Maus dreht die Kamera 1:1, am Steuer W = Gas, S = Bremse/Rückwärts. Ins Fenster klicken fängt die Maus, F6 gibt sie frei, [ und ] ändern die Empfindlichkeit', en: 'The mouse turns the camera 1:1, at the wheel W = gas, S = brake/reverse. Click into the window to capture the mouse, F6 lets it go, [ and ] change the sensitivity' } },
+    { v: 'LARP_CONSOLE', type: 'seg', l: { de: 'Konsolen-Profil', en: 'Console profile' }, h: { de: 'Series S braucht weniger Grafikspeicher (6–12 GB)', en: 'Series S needs less video memory (6–12 GB)' },
+      o: [['series-x', 'Series X'], ['series-s', 'Series S']] },
+    { v: 'LARP_FPS', type: 'seg', l: { de: 'Bildrate', en: 'Frame rate' }, h: { de: 'Ziel des Spiels (sein eigenes sind 30)', en: 'What the game aims for (its own is 30)' },
+      o: [['60', '60'], ['40', '40'], ['30', '30']] },
+    { v: 'LARP_BORDERLESS', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Randloses Vollbild', en: 'Borderless fullscreen' }, h: { de: 'Der Launcher legt das Spielfenster über den ganzen Bildschirm (im Spiel auch per F10 oder Alt+Enter)', en: 'The launcher lays the game window over the whole screen (also F10 or Alt+Enter in game)' } },
+    { v: 'LARP_INTRO', type: 'sw', on: '1', off: '', def: '', l: { de: 'Intro-Video zeigen', en: 'Show the intro video' }, h: { de: 'Sonst wird es übersprungen', en: 'Otherwise it is skipped' } },
+  ] },
+];
+const schema = () => (PROJECT === 'cnf' ? CNF_SCHEMA : PROJECT === 'larp' ? LARP_SCHEMA : VICTORY_SCHEMA);
 const L = (x) => (x == null ? '' : typeof x === 'string' ? x : (x[LANG] ?? x.de));
 function itemDefault(it) { return it.type === 'sw' ? it.def : it.o[0][0]; }
 function itemValue(it, menu) { return it.v in menu ? menu[it.v] : itemDefault(it); }

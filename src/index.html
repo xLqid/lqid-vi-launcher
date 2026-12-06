@@ -46,7 +46,7 @@
         <div class="lang proj">
           <div class="lang-label"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span data-i18n="nav.proj">Projekt</span></div>
           <div class="lang-seg" id="projSeg">
-            <button data-proj="victory">DARNER</button><button data-proj="cnf">CNF</button>
+            <button data-proj="victory">DARNER</button><button data-proj="cnf">CNF</button><button data-proj="larp">LARP</button>
           </div>
         </div>
         <div class="lang">
@@ -148,7 +148,7 @@
           </div>
           <button class="btn ghost" id="btnReset" data-i18n="set.reset">Alles auf Standard</button>
         </div>
-        <div class="card">
+        <div class="card only-victory">
           <div class="card-head"><span class="ch-title" data-i18n="set.launcher">Launcher</span></div>
           <div class="row only-victory"><div class="rl"><b data-i18n="gfx.preload"></b><small data-i18n="gfx.preloadH"></small></div><div class="seg" data-key="preloadMode"></div></div>
         </div>
@@ -205,6 +205,11 @@
             <label data-i18n="paths.banner"></label>
             <div class="fi"><input id="inBanner" spellcheck="false" data-i18n-ph="paths.default"><button class="btn ghost" data-pick="image" data-target="inBanner" data-i18n="paths.pickImg">Bild wählen</button><button class="btn ghost" id="btnBannerReset" data-i18n="paths.default">Standard</button></div>
           </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><span class="ch-title" data-i18n="saves.title">Spielstände</span><span class="muted" id="savesTo"></span></div>
+          <p class="muted" data-i18n="saves.sub"></p>
+          <div id="savesList"></div>
         </div>
         <div class="card hint">
           <b data-i18n="paths.hagsT">GPU-Planung</b>
