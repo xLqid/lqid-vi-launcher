@@ -1379,7 +1379,7 @@ function savesAuto(cfg, ch) {
 // Neue Pakete, die der Nutzer selbst lädt (GIMZZY teilt seine nur auf seinem Fluxer-Server, dort braucht es seine
 // Anmeldung – das lädt der Launcher nicht selbst): im Downloads-Ordner die neueste passende Zip, die nach der
 // installierten Version heruntergeladen wurde, fertig ist (seit 20 s unverändert) und nicht schon installiert ist.
-const ZIP_NAME = { gimzzy: /^gimzzy.*\.zip$/i };
+const ZIP_NAME = { gimzzy: /^gimzzy(?!.*(?:src|source)).*\.zip$/i };
 async function pkgScanZip(id, dir) {
   if (!ZIP_NAME[id]) return null;
   const dl = path.join(os.homedir(), 'Downloads');
