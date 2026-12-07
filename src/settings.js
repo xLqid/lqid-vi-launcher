@@ -73,7 +73,24 @@ const LARP_SCHEMA = [
     { v: 'LARP_INTRO', type: 'sw', on: '1', off: '', def: '', l: { de: 'Intro-Video zeigen', en: 'Show the intro video' }, h: { de: 'Sonst wird es übersprungen', en: 'Otherwise it is skipped' } },
   ] },
 ];
-const schema = () => (PROJECT === 'cnf' ? CNF_SCHEMA : PROJECT === 'larp' ? LARP_SCHEMA : VICTORY_SCHEMA);
+// GIMZZY: der Launcher startet larp.exe selbst (wie sein launch.ps1) – diese Werte gehen als LARP_*-Variablen mit.
+const GIMZZY_SCHEMA = [
+  { id: 'perf', title: { de: 'Start', en: 'Start' }, note: { de: 'Frame Generation, DLSS und Vollbild stellst du im Spiel mit F10 ein. Der erste Start baut alle Shader (rund 13 Minuten, einmal). F2 gibt die Maus frei; die Tasten stehen in bin\\bindings.ini.', en: 'Frame generation, DLSS and fullscreen are set in the game with F10. The first start builds every shader (about 13 minutes, once). F2 frees the mouse; keys live in bin\\bindings.ini.' }, items: [
+    { v: 'GIMZZY_CONSOLE', type: 'seg', l: { de: 'Konsolen-Profil', en: 'Console profile' }, h: { de: 'Series S braucht weniger Grafikspeicher (8–12 GB)', en: 'Series S needs less video memory (8–12 GB)' },
+      o: [['series-x', 'Series X'], ['series-s', 'Series S']] },
+    { v: 'GIMZZY_RES', type: 'seg', l: { de: 'Auflösung', en: 'Resolution' }, h: { de: 'Größe, in der das Spiel startet', en: 'The size the game starts at' },
+      o: [['1920x1080', '1080p'], ['2560x1440', '1440p'], ['3840x2160', '4K'], ['3440x1440', '21:9']] },
+    { v: 'GIMZZY_FPS', type: 'seg', l: { de: 'Bildrate', en: 'Frame rate' }, h: { de: 'Ziel des Spiels', en: 'What the game aims for' }, o: [['60', '60'], ['40', '40'], ['30', '30']] },
+    { v: 'GIMZZY_RT', type: 'seg', l: { de: 'Raytracing', en: 'Ray tracing' }, h: { de: 'Reduziert oder Aus bringt mehr Bilder pro Sekunde', en: 'Reduced or Off gives more frames per second' },
+      o: [['full', { de: 'Voll', en: 'Full' }], ['reduced', { de: 'Reduziert', en: 'Reduced' }], ['off', { de: 'Aus', en: 'Off' }]] },
+    { v: 'GIMZZY_GFX', type: 'seg', l: { de: 'Grafik', en: 'Graphics' }, h: { de: 'Ultra kostet Leistung', en: 'Ultra costs performance' }, o: [['default', { de: 'Standard', en: 'Default' }], ['ultra', 'Ultra']] },
+    { v: 'GIMZZY_MNK', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Maus & Tastatur', en: 'Mouse & keyboard' }, h: { de: 'Wie GTA am PC: WASD, Maus-Kamera, Shift sprintet, Leertaste springt, R lädt nach', en: 'Like GTA on PC: WASD, mouse camera, Shift sprints, Space jumps, R reloads' } },
+    { v: 'GIMZZY_WAIT', type: 'sw', on: '0', off: '', def: '', l: { de: 'Sofort spielen', en: 'Play at once' }, h: { de: 'Nicht auf fertige Shader warten (anfangs Ruckler)', en: 'Don’t wait for shaders (stutters at first)' } },
+    { v: 'GIMZZY_BORDERLESS', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Randloses Vollbild', en: 'Borderless fullscreen' }, h: { de: 'Der Launcher legt das Spielfenster über den ganzen Bildschirm', en: 'The launcher lays the game window over the whole screen' } },
+    { v: 'GIMZZY_INTRO', type: 'sw', on: '1', off: '', def: '', l: { de: 'Intro-Video zeigen', en: 'Show the intro video' }, h: { de: 'Sonst wird es übersprungen', en: 'Otherwise it is skipped' } },
+  ] },
+];
+const schema = () => (PROJECT === 'cnf' ? CNF_SCHEMA : PROJECT === 'larp' ? LARP_SCHEMA : PROJECT === 'gimzzy' ? GIMZZY_SCHEMA : VICTORY_SCHEMA);
 const L = (x) => (x == null ? '' : typeof x === 'string' ? x : (x[LANG] ?? x.de));
 function itemDefault(it) { return it.type === 'sw' ? it.def : it.o[0][0]; }
 function itemValue(it, menu) { return it.v in menu ? menu[it.v] : itemDefault(it); }

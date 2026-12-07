@@ -400,7 +400,8 @@ body.running .play svg { fill: none; stroke: #fff; }
 
 .tag.succ { color: #6fe0a6; border-color: rgba(80, 200, 140, .45); }
 
-body:not(.p-victory) .only-victory, body.p-pkg [data-hide-cnf] { display: none !important; }
+body:not(.p-victory) .only-victory, body.p-pkg [data-hide-cnf], body:not(.p-pkg) .only-pkg { display: none !important; }
+#projSeg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 #projSeg button { font-size: 11px; letter-spacing: .5px; }
 .lang.proj { margin-bottom: 10px; }
 

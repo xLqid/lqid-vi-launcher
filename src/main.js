@@ -13,13 +13,18 @@ const VICTORY_LOGS = path.join(LOCAL, 'victory', 'logs');
 // Launcher aus den Releases lädt (SHA-256 geprüft) nach <Ordner>\current; die Vorversion bleibt in <Ordner>\previous,
 // data\, cache\ und die DLSS/Streamline/FSR-Dateien ziehen mit um.
 //  · CNF  – git.gtahub.st/recklessfish/CNF-Larp (larp.zip)
+//  · GIMZZY – GIMZZYs larp 2.0.0 (teilt es selbst nur als Zip auf seinem Fluxer-Server, ohne Git-Heimat). Geladen wird
+//           die Kopie, die XSEmu (github.com/zortos293/XSEmu, runners/catalog.json: Version, Adresse, SHA-256) bereitstellt –
+//           dieselben Dateien ohne zwei fremde Mods, die ohne Lizenz beilagen. Start direkt über larp.exe wie bei XSEmu.
 //  · larp – github.com/iceboerg00/larp-amd (larp-amd-fix-*.zip, Community Enhanced Fork mit AMD-Fixes; läuft auch auf
 //           NVIDIA, bringt DLSS mit und hat Darners Maus & Tastatur mit Fahr-Steuerung, darner_mouse in options.ini)
 const CNF_API = 'https://git.gtahub.st/api/v1/repos/recklessfish/CNF-Larp';
 const LARP_API = 'https://api.github.com/repos/iceboerg00/larp-amd';
+const XSEMU_CATALOG = 'https://raw.githubusercontent.com/zortos293/XSEmu/main/runners/catalog.json';
 const PKG = {
   cnf: { name: 'CNF', dirKey: 'cnfDir', def: 'C:\\Dev\\CNF', pre: 'CNF', host: 'GTA HUB' },
   larp: { name: 'larp', dirKey: 'larpDir', def: 'C:\\Dev\\larp', pre: 'LARP', host: 'GitHub' },
+  gimzzy: { name: 'GIMZZY', dirKey: 'gimzzyDir', def: 'C:\\Dev\\GIMZZY', pre: 'GIMZZY', host: 'XSEmu' },
 };
 function pkgOf(dir) {
   if (!dir) return '';
@@ -29,6 +34,8 @@ function pkgOf(dir) {
   return /\\larp$/i.test(dir) ? 'larp' : 'cnf';
 }
 const isPkg = (dir) => !!pkgOf(dir);
+// Jedes Paket hat bin\larp.exe; CNF und larp zusätzlich series-x.cmd, GIMZZY startet der Launcher direkt.
+const PKG_EXE = path.join('bin', 'larp.exe');
 const cnfCur = (dir) => path.join(dir, 'current');
 const cnfPrev = (dir) => path.join(dir, 'previous');
 const projDir = (cfg) => (PKG[cfg.project] ? cfg[PKG[cfg.project].dirKey] || PKG[cfg.project].def : cfg.victoryDir);
@@ -141,6 +148,7 @@ const MSG = {
   savesCopied:['Spielstände von {from} übernommen (vorherige gesichert in {bak}).', 'Saves taken over from {from} (previous ones backed up in {bak}).'],
   savesNone: ['{from} hat keine Spielstände.', '{from} has no saves.'],
   savesSame: ['Quelle und Ziel sind gleich.', 'Source and target are the same.'],
+  pkgLocal:  ['{n} aus eigener Datei installieren: {f}', 'Installing {n} from your own file: {f}'],
   cnfOffline: ['Keine Verbindung zu {host} ({n}-Releases)', 'No connection to {host} ({n} releases)'],
   cnfDl: ['{n} {tag} herunterladen ({mb} MB) …', 'Downloading {n} {tag} ({mb} MB) …'],
   cnfSha:    ['Prüfsumme stimmt (SHA-256 wie in der Release-Notiz).', 'Checksum matches (SHA-256 as in the release notes).'],
@@ -227,7 +235,7 @@ ipcMain.handle('sys:hags', async () => {
 ipcMain.handle('sys:check', (_e, cfg) => {
   if (PKG[cfg.project]) {
     const cur = cnfCur(projDir(cfg));
-    return { victory: fs.existsSync(path.join(cur, 'series-x.cmd')), game: fs.existsSync(cfg.gameExe),
+    return { victory: fs.existsSync(path.join(cur, PKG_EXE)), game: fs.existsSync(cfg.gameExe),
       dlssFiles: fs.existsSync(path.join(cur, 'bin', 'dlss')) || fs.existsSync(path.join(cur, 'bin', 'fsr')), built: fs.existsSync(path.join(cur, 'bin', 'larp.exe')) };
   }
   return {
@@ -271,7 +279,7 @@ ipcMain.handle('sys:fingerprint', async (_e, repo) => {
 });
 // ------------------------------------------------------------ F1-Menü-Datei (gemeinsam mit Victory)
 const menuFile = (dir) => {
-  const id = pkgOf(dir) || (/\\larp$/i.test(dir || '') ? 'larp' : /\\CNF$/i.test(dir || '') ? 'cnf' : '');
+  const id = pkgOf(dir) || (/\\larp$/i.test(dir || '') ? 'larp' : /\\CNF$/i.test(dir || '') ? 'cnf' : /\\GIMZZY$/i.test(dir || '') ? 'gimzzy' : '');
   return id ? path.join(dir, `lqid-${id}-settings.txt`) : path.join(dir, fl(dir).settings);
 };
 const hasMnk = (dir) => fs.existsSync(path.join(dir, 'crates', `${fl(dir).crate}-hle`, 'src', 'modules', 'mnk.rs'));
@@ -280,7 +288,7 @@ ipcMain.handle('menu:read', (_e, dir) => {
   const out = {};
   try {
     for (const line of fs.readFileSync(menuFile(dir), 'utf8').split(/\r?\n/)) {
-      const mm = line.match(/^\s*((?:VICTORY|DARNER|CNF|LARP)_[A-Z0-9_]+)\s*=(.*)$/);
+      const mm = line.match(/^\s*((?:VICTORY|DARNER|CNF|LARP|GIMZZY)_[A-Z0-9_]+)\s*=(.*)$/);
       if (mm) out[toV(mm[1])] = mm[2].trim();
     }
   } catch { /* noch keine Datei */ }
@@ -292,7 +300,7 @@ ipcMain.handle('menu:write', (_e, { dir, values }) => {
   try { lines = fs.readFileSync(file, 'utf8').split(/\r?\n/); } catch { /* neu */ }
   const left = Object.fromEntries(Object.entries(values).map(([k, v]) => [toD(dir, k), v]));
   lines = lines.map((line) => {
-    const mm = line.match(/^\s*((?:VICTORY|DARNER|CNF|LARP)_[A-Z0-9_]+)\s*=/);
+    const mm = line.match(/^\s*((?:VICTORY|DARNER|CNF|LARP|GIMZZY)_[A-Z0-9_]+)\s*=/);
     if (mm && mm[1] in left) { const v = left[mm[1]]; delete left[mm[1]]; return `${mm[1]}=${v}`; }
     return line;
   });
@@ -507,7 +515,7 @@ let stopAsked = false;
 // ------------------------------------------------------------ CNF spielen
 function readKv(file) {
   const out = {};
-  try { for (const l of fs.readFileSync(file, 'utf8').split(/\r?\n/)) { const m = l.match(/^\s*((?:VICTORY|CNF|LARP)_[A-Z0-9_]+)\s*=(.*)$/); if (m) out[m[1]] = m[2].trim(); } } catch { /* keine */ }
+  try { for (const l of fs.readFileSync(file, 'utf8').split(/\r?\n/)) { const m = l.match(/^\s*((?:VICTORY|CNF|LARP|GIMZZY)_[A-Z0-9_]+)\s*=(.*)$/); if (m) out[m[1]] = m[2].trim(); } } catch { /* keine */ }
   return out;
 }
 const psq = (v) => `'${String(v).replace(/'/g, "''")}'`;
@@ -524,6 +532,7 @@ async function pkgPlay(cfg) {
   const dir = projDir(cfg);
   const cur = cnfCur(dir);
   const set = readKv(menuFile(dir));
+  if (id === 'gimzzy') return gimzzyPlay(cfg, cur, set);
   const cmd = set[`${P}_CONSOLE`] === 'series-s' ? 'series-s.cmd' : 'series-x.cmd';
   if (!fs.existsSync(path.join(cur, cmd))) return { ok: false, msg: M('noCnf', { n: PKG[id].name }) };
   if (id === 'larp') {
@@ -538,6 +547,33 @@ async function pkgPlay(cfg) {
   if (set[`${P}_INTRO`] === '1') a.push('-Intro');
   spawnGame('cmd.exe', a, cur, toolEnv(), (code) => send('game:exit', code));
   if (set[`${P}_BORDERLESS`] !== '0') cnfBorderless(path.join(cur, 'bin', 'larp.exe'));
+  return { ok: true };
+}
+// GIMZZY: so, wie sein bin\launch.ps1 (und XSEmu) larp.exe startet – alle LARP_*-Variablen weg, dann Cache und
+// Spielstände im eigenen Ordner (current\cache, current\data, wie bei den anderen Paketen), Bildrate, Größe, DLSS/FSR;
+// Maus & Tastatur über bin\bindings.ini, Raytracing- und Grafik-Stufe wie sein options.ini sie setzt.
+function gimzzyPlay(cfg, cur, set) {
+  const exe = path.join(cur, PKG_EXE);
+  if (!fs.existsSync(cfg.gameExe || '')) return { ok: false, msg: M('noGame') };
+  const env = toolEnv();
+  for (const k of Object.keys(env)) if (/^LARP_/i.test(k)) delete env[k];
+  Object.assign(env, {
+    LARP_CACHE_DIR: path.join(cur, 'cache'), LARP_DATA_DIR: path.join(cur, 'data'),
+    LARP_FRAME_RATE: ['30', '40', '60'].includes(set.GIMZZY_FPS) ? set.GIMZZY_FPS : '60',
+    LARP_RESOLUTION: /^\d{3,4}x\d{3,4}$/.test(set.GIMZZY_RES || '') ? set.GIMZZY_RES : '1920x1080',
+    LARP_DLSS_PATH: path.join(cur, 'bin', 'dlss'), LARP_FSR_PATH: path.join(cur, 'bin', 'fsr'),
+  });
+  if (set.GIMZZY_MNK !== '0' && fs.existsSync(path.join(cur, 'bin', 'bindings.ini'))) env.LARP_MNK_BINDINGS = path.join(cur, 'bin', 'bindings.ini');
+  if (['reduced', 'off'].includes(set.GIMZZY_RT)) env.LARP_RAY_TRACING = set.GIMZZY_RT;
+  if (set.GIMZZY_GFX === 'ultra') env.LARP_GRAPHICS = 'ultra';
+  if (set.GIMZZY_WAIT === '0') env.LARP_PIPELINE_WAIT = '0';
+  const a = ['run', cfg.gameExe, '--execute', '--console', set.GIMZZY_CONSOLE === 'series-s' ? 'series-s' : 'series-x'];
+  if (set.GIMZZY_INTRO !== '1') a.push('--', '-skipToIIS');
+  // Über eine versteckte PowerShell wie sein launch.ps1: larp.exe direkt mit windowsHide gestartet bekäme sein Fenster
+  // als „versteckt“ mit (das erste ShowWindow nimmt das), so erbt es nur die unsichtbare Konsole.
+  const line = `& ${psq(exe)} ${a.map(psq).join(' ')}; exit $LASTEXITCODE`;
+  spawnGame('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', line], cur, env, (code) => send('game:exit', code));
+  if (set.GIMZZY_BORDERLESS !== '0') cnfBorderless(exe);
   return { ok: true };
 }
 // Randloses Vollbild: CNF öffnet nur ein normales Fenster. Ein kleiner Helfer wartet auf das Fenster von
@@ -848,7 +884,7 @@ async function hasVcTools() {
 async function instState(dir, project) {
   if (PKG[project]) {
     const cur = cnfCur(dir);
-    const pkg = fs.existsSync(path.join(cur, 'series-x.cmd'));
+    const pkg = fs.existsSync(path.join(cur, PKG_EXE));
     return { git: true, vc: true, rust: true, lqid: true, repo: pkg, built: pkg,
       dlss: pkg && fs.existsSync(path.join(dir, `.lqid-${project}-configured`)) };
   }
@@ -952,7 +988,7 @@ ipcMain.handle('victory:build', async (_e, repo) => {
 ipcMain.handle('upd:history', async (_e, repo) => {
   if (isPkg(repo)) {
     const v = cnfVersion(cnfPrev(repo));
-    return v && fs.existsSync(path.join(cnfPrev(repo), 'series-x.cmd')) ? [{ full: '0'.repeat(40), hash: v.tag || '?', date: v.date, subject: v.name || '' }] : [];
+    return v && fs.existsSync(path.join(cnfPrev(repo), PKG_EXE)) ? [{ full: '0'.repeat(40), hash: v.tag || '?', date: v.date, subject: v.name || '' }] : [];
   }
   const cur = (await git(repo, ['rev-parse', 'HEAD'])).out.trim();
   const r = await git(repo, ['reflog', '-n', '80', '--date=iso-strict', '--format=%H%x1f%h%x1f%gd%x1f%cI%x1f%s']);
@@ -976,7 +1012,7 @@ ipcMain.handle('upd:rollback', async (_e, { repo, full }) => {
   if (isPkg(repo)) {
     // CNF: Vorversion zurück; Spielstände, Cache und DLSS/FSR-Dateien ziehen mit.
     const cur = cnfCur(repo), prev = cnfPrev(repo), swap = path.join(repo, 'swap.tmp');
-    if (!fs.existsSync(path.join(prev, 'series-x.cmd'))) return { ok: false, msg: M('cnfNoPrev', { n: PKG[pkgOf(repo)].name }) };
+    if (!fs.existsSync(path.join(prev, PKG_EXE))) return { ok: false, msg: M('cnfNoPrev', { n: PKG[pkgOf(repo)].name }) };
     try {
       moveKeep(cur, prev, 'upd:log');
       fs.rmSync(swap, { recursive: true, force: true });
@@ -1076,6 +1112,15 @@ async function pkgReleases(id) {
         sha: ((x.body || '').match(/SHA-?256:\s*([0-9a-f]{64})/i) || [])[1] };
     }).filter(Boolean).sort((p, q) => new Date(q.date) - new Date(p.date));
   }
+  if (id === 'gimzzy') {
+    const r = await fetch(XSEMU_CATALOG, { headers: UA });
+    if (!r.ok) throw new Error(`GitHub ${r.status}`);
+    const cat = await r.json();
+    const e = (Array.isArray(cat) ? cat : cat.runners || []).find((x) => x.id === 'larp-gimzzy');
+    if (!e?.assetUrl || !e.releaseTag) return [];
+    return [{ tag: e.releaseTag, name: `GIMZZY larp ${e.releaseTag}`, date: '', url: e.assetUrl.replace('{tag}', e.releaseTag),
+      size: e.assetSize || 0, sha: e.assetSha256 }];
+  }
   // larp-amd: keine Vorab- und keine zurückgezogenen Versionen („withdrawn“); das Paket ist die .zip, nicht die einzelne larp.exe.
   const r = await fetch(`${LARP_API}/releases?per_page=20`, { headers: { ...UA, Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
@@ -1109,23 +1154,33 @@ function moveKeep(from, to, ch) {
   }
 }
 function findPkg(root, depth = 0) {
-  if (fs.existsSync(path.join(root, 'series-x.cmd'))) return root;
+  if (fs.existsSync(path.join(root, PKG_EXE))) return root;
   if (depth > 2) return '';
   for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) { const f = findPkg(path.join(root, d.name), depth + 1); if (f) return f; }
   return '';
 }
-async function pkgInstall(id, dir, ch) {
+// `local`: ein Paket, das der Nutzer selbst geladen hat (z. B. GIMZZYs Zip von seinem Fluxer-Server) – ohne
+// Prüfsumme der Quelle; die eigene SHA-256 steht danach im Protokoll und in lqid-version.json.
+async function pkgInstall(id, dir, ch, local) {
   const n = PKG[id].name;
-  const rel = (await pkgReleases(id))[0];
-  if (!rel) { send(ch, `✗ ${M('cnfNoRel', { n })}`); return false; }
-  send(ch, `▸ ${M('cnfDl', { n, tag: rel.tag, mb: (rel.size / 1048576).toFixed(1) })}`);
-  const r = await fetch(rel.url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
-  if (!r.ok) throw new Error(`Download ${r.status}`);
-  const buf = Buffer.from(await r.arrayBuffer());
+  let rel, buf;
+  if (local) {
+    const base = path.basename(local);
+    rel = { tag: (base.match(/(\d+(?:\.\d+){1,3})/) || [])[1] || base.replace(/\.zip$/i, ''), name: base, date: fs.statSync(local).mtime.toISOString() };
+    send(ch, `▸ ${M('pkgLocal', { n, f: base })}`);
+    buf = fs.readFileSync(local);
+  } else {
+    rel = (await pkgReleases(id))[0];
+    if (!rel) { send(ch, `✗ ${M('cnfNoRel', { n })}`); return false; }
+    send(ch, `▸ ${M('cnfDl', { n, tag: rel.tag, mb: rel.size ? (rel.size / 1048576).toFixed(1) : '~170' })}`);
+    const r = await fetch(rel.url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
+    if (!r.ok) throw new Error(`Download ${r.status}`);
+    buf = Buffer.from(await r.arrayBuffer());
+  }
   const want = rel.sha;
   const got = require('crypto').createHash('sha256').update(buf).digest('hex');
   if (want && want.toLowerCase() !== got) { send(ch, `✗ ${M('cnfShaBad')}`); return false; }
-  send(ch, want ? `✓ ${M('cnfSha')}` : `! ${M('cnfNoSha')}`);
+  send(ch, want ? `✓ ${M('cnfSha')}` : local ? `· SHA-256 ${require('crypto').createHash('sha256').update(buf).digest('hex')}` : `! ${M('cnfNoSha')}`);
   fs.mkdirSync(dir, { recursive: true });
   const tmp = path.join(dir, 'new.tmp');
   fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
@@ -1135,7 +1190,7 @@ async function pkgInstall(id, dir, ch) {
   const x = await run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${psq(zip)} -DestinationPath ${psq(path.join(tmp, 'x'))} -Force`]);
   if (x.code !== 0) { send(ch, x.out || x.err || 'Expand-Archive'); return false; }
   const pkg = findPkg(path.join(tmp, 'x'));
-  if (!pkg) { send(ch, '✗ series-x.cmd fehlt im Paket'); return false; }
+  if (!pkg) { send(ch, '✗ bin\\larp.exe fehlt im Paket'); return false; }
   const cur = cnfCur(dir), prev = cnfPrev(dir);
   if (fs.existsSync(cur)) {
     send(ch, `▸ ${M('cnfMove')}`);
@@ -1153,11 +1208,14 @@ async function pkgInstall(id, dir, ch) {
 }
 async function pkgCheck(id, dir, source) {
   const n = PKG[id].name;
-  if (!fs.existsSync(path.join(cnfCur(dir), 'series-x.cmd'))) return { ok: false, msg: M('noCnf', { n }) };
+  if (!fs.existsSync(path.join(cnfCur(dir), PKG_EXE))) return { ok: false, msg: M('noCnf', { n }) };
   const v = cnfVersion(cnfCur(dir)) || {};
   let list;
   try { list = await pkgReleases(id); } catch { return { ok: false, msg: M('cnfOffline', { n, host: PKG[id].host }), hash: v.tag || '–', date: v.date, subject: v.name || '' }; }
-  const newer = v.tag ? list.filter((x) => x.tag !== v.tag && new Date(x.date) > new Date(v.date || 0)) : list.slice(0, 1);
+  // Ohne Datum (GIMZZY): nach Versionsnummer – eine selbst eingespielte 3.0.0 wird nicht von einer 2.0.0 „aktualisiert“.
+  const num = (t) => String(t || '').match(/\d+/g)?.map(Number) || [];
+  const gt = (p, q) => { const a = num(p), b = num(q); for (let i = 0; i < Math.max(a.length, b.length); i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return false; };
+  const newer = v.tag ? list.filter((x) => x.tag !== v.tag && (x.date ? new Date(x.date) > new Date(v.date || 0) : gt(x.tag, v.tag))) : list.slice(0, 1);
   return { ok: true, source, fellBack: false, branch: 'release', ff: true, hash: v.tag || '?', date: v.date, subject: v.name || '',
     behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name })) };
 }
@@ -1166,7 +1224,7 @@ async function pkgSetup(id, dir, gameExe) {
   const n = PKG[id].name;
   updating = true;
   try {
-    const fresh = !fs.existsSync(path.join(cnfCur(dir), 'series-x.cmd'));
+    const fresh = !fs.existsSync(path.join(cnfCur(dir), PKG_EXE));
     if (fresh) {
       send('inst:step', { id: 'clone', state: 'run' });
       const ok = await pkgInstall(id, dir, 'inst:log').catch((e) => { send('inst:log', String(e)); return false; });
@@ -1183,7 +1241,21 @@ async function pkgSetup(id, dir, gameExe) {
     send('inst:step', { id: 'dlss', state: 'run' });
     const gd = gameExe && fs.existsSync(gameExe) ? path.dirname(gameExe) : '';
     let c;
-    if (id === 'larp') {
+    if (id === 'gimzzy') {
+      // GIMZZY braucht gegen Abstürze die NVIDIA-Einstellung 0x001abc0f für larp.exe: sein bin\nvidia-profile.ps1 prüft
+      // (-Status) und setzt sie als Admin (Windows fragt einmal); ohne NVIDIA-Treiber meldet -Status „passt“.
+      const ps1 = path.join(cnfCur(dir), 'bin', 'nvidia-profile.ps1');
+      c = 0;
+      if (fs.existsSync(ps1)) {
+        const st = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Status']);
+        if (st.code !== 0) {
+          send('inst:log', `▸ ${M('larpNv')}`);
+          const r = await run('powershell.exe', ['-NoProfile', '-Command', `try { $p = Start-Process -FilePath powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',${psq(`"${ps1}"`)} -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }`]);
+          c = r.code; send('inst:log', r.code === 0 ? '✓ nvidia-profile' : `! ${M('larpNvFail')}`);
+        } else send('inst:log', '✓ nvidia-profile');
+      }
+      if (!gameExe || !fs.existsSync(gameExe)) send('inst:log', `! ${M('noGame')}`);
+    } else if (id === 'larp') {
       // larps configure.ps1 trägt nur den Spielordner ein (DLSS/FSR liegen im Paket); ohne bekannten Ordner fragt es selbst.
       if (gd) {
         const r = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(cnfCur(dir), 'bin', 'configure.ps1'), '-GameDir', gd]);
@@ -1268,6 +1340,17 @@ function savesAuto(cfg, ch) {
     return r.ok ? r.msg : '';
   } catch (e) { send(ch, `! ${e.message}`); return ''; }
 }
+ipcMain.handle('pkg:fromZip', async (_e, id, dir) => {
+  if (!PKG[id]) return { ok: false, msg: '?' };
+  if (game || updating) return { ok: false, msg: M('stillRun') };
+  const pick = await dialog.showOpenDialog(win, { filters: [{ name: 'Zip', extensions: ['zip'] }], properties: ['openFile'] });
+  if (pick.canceled || !pick.filePaths[0]) return { ok: false, cancel: true };
+  updating = true;
+  try {
+    const ok = await pkgInstall(id, dir, 'inst:log', pick.filePaths[0]).catch((e) => { send('inst:log', String(e)); return false; });
+    return ok ? { ok: true, msg: M('cnfDone', { n: PKG[id].name, tag: path.basename(pick.filePaths[0]) }) } : { ok: false, msg: M('cnfFail', { n: PKG[id].name }) };
+  } finally { updating = false; }
+});
 ipcMain.handle('saves:info', (_e, cfg) => savesInfo(cfg));
 ipcMain.handle('saves:copy', async (_e, cfg, from, to) => {
   if (game || updating || (await victoryRunning())) return { ok: false, msg: M('stillRun') };

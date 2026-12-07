@@ -14,8 +14,9 @@ const DARNER_HOME = 'https://git.gtahub.st/TrustNo1/Darner.git';
 const PKGUI = {
   cnf: { name: 'CNF', dirKey: 'cnfDir', def: 'C:\\Dev\\CNF', P: 'CNF', repo: 'recklessfish/CNF-Larp', web: 'https://git.gtahub.st/recklessfish/CNF-Larp', kicker: 'CNF · recklessfish' },
   larp: { name: 'larp', dirKey: 'larpDir', def: 'C:\\Dev\\larp', P: 'LARP', repo: 'iceboerg00/larp-amd', web: 'https://github.com/iceboerg00/larp-amd', kicker: 'larp · iceboerg00' },
+  gimzzy: { name: 'GIMZZY', dirKey: 'gimzzyDir', def: 'C:\\Dev\\GIMZZY', P: 'GIMZZY', repo: 'GIMZZY larp (via XSEmu)', web: 'https://github.com/zortos293/XSEmu/blob/main/runners/catalog.json', kicker: 'GIMZZY · larp' },
 };
-const PNAME = { victory: 'Darner', cnf: 'CNF', larp: 'larp' };
+const PNAME = { victory: 'Darner', cnf: 'CNF', larp: 'larp', gimzzy: 'GIMZZY' };
 // Ordner des gewählten Projekts
 const pdir = () => (PKGUI[PROJECT] ? (cfg[PKGUI[PROJECT].dirKey] || PKGUI[PROJECT].def) : cfg.victoryDir);
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
@@ -161,11 +162,11 @@ function syncSettings() {
     const P = PKGUI[PROJECT].P;
     const seriesS = mv(`${P}_CONSOLE`) === 'series-s';
     $('#tProfile').textContent = seriesS ? 'Series S' : 'Series X';
-    $('#tRes').textContent = 'options.ini';
+    $('#tRes').textContent = PROJECT === 'gimzzy' ? (mv('GIMZZY_RES') || '1920x1080') : 'options.ini';
     $('#tDlss').textContent = t('tile.inGame');
     $('#tFg').textContent = t('tile.inGame');
     $('#tFgType').textContent = 'DLSS / FSR';
-    $('#tFps').textContent = PROJECT === 'larp' ? `${mv('LARP_FPS') || '60'} FPS` : 'options.ini';
+    $('#tFps').textContent = PKGUI[PROJECT].P !== 'CNF' ? `${mv(`${PKGUI[PROJECT].P}_FPS`) || '60'} FPS` : 'options.ini';
     $('#heroSub').textContent = [$('#tProfile').textContent, t('tile.cnfHint')].join('  ·  ');
     return;
   }
@@ -762,6 +763,7 @@ function applyProject() {
   document.body.classList.toggle('p-pkg', !!PKGUI[PROJECT]);
   document.body.classList.toggle('p-cnf', PROJECT === 'cnf');
   document.body.classList.toggle('p-larp', PROJECT === 'larp');
+  document.body.classList.toggle('p-gimzzy', PROJECT === 'gimzzy');
   const ready = $('#gameLog .muted[data-i18n]'); if (ready) ready.dataset.i18n = PKGUI[PROJECT] ? 'console.readyPkg' : 'console.ready';
   $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
   $('#heroKicker').textContent = PKGUI[PROJECT] ? PKGUI[PROJECT].kicker : 'Darner · TrustNo1-Coder';
@@ -813,3 +815,18 @@ async function renderSaves() {
     box.appendChild(row);
   }
 }
+
+// Paket aus einer selbst geladenen Zip (z. B. GIMZZYs neue Version von seinem Fluxer-Server)
+$('#btnInstZip').onclick = async () => {
+  if (installing || running || updating) return toast(t('msg.closeGame'), 'err');
+  const dir = $('#inDir').value.trim() || pdir();
+  const log = $('#instLog'); log.textContent = '';
+  installing = true; $('#btnInstall').disabled = true; $('#btnInstZip').disabled = true;
+  const r = await window.vi.pkg.fromZip(PROJECT, dir);
+  installing = false; $('#btnInstall').disabled = false; $('#btnInstZip').disabled = false;
+  if (r.cancel) return;
+  appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
+  toast(r.msg, r.ok ? 'ok' : 'err');
+  if (r.ok) { cfg[PKGUI[PROJECT].dirKey] = dir; save(); await loadMenu(); checkUpdates(); renderSaves(); }
+  await refreshSystem(); checkInst(); renderTitleStatus();
+};

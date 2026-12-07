@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('vi', {
     importImage: (p) => ipcRenderer.invoke('img:import', p),
   },
   menu: { read: (d) => ipcRenderer.invoke('menu:read', d), write: (dir, values) => ipcRenderer.invoke('menu:write', { dir, values }), reset: (d) => ipcRenderer.invoke('menu:reset', d) },
+  pkg: { fromZip: (id, d) => ipcRenderer.invoke('pkg:fromZip', id, d) },
   saves: { info: (c) => ipcRenderer.invoke('saves:info', c), copy: (c, from, to) => ipcRenderer.invoke('saves:copy', c, from, to) },
   inst: { check: (d, project) => ipcRenderer.invoke('inst:check', d, project), run: (d, src, pin, project, gameExe) => ipcRenderer.invoke('inst:run', d, src, pin, project, gameExe) },
   game: { play: (c) => ipcRenderer.invoke('game:play', c), stop: () => ipcRenderer.invoke('game:stop'), fullscreen: (d) => ipcRenderer.invoke('game:fullscreen', d) },
