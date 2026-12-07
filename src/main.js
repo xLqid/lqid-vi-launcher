@@ -887,6 +887,9 @@ ipcMain.handle('upd:check', async (_e, { repo, sources }) => {
     const behind = parseInt((await git(repo, ['rev-list', '--count', `HEAD..${ref}`])).out, 10) || 0;
     const log = (await git(repo, ['log', '--format=%h|%cI|%s', '-n', '20', `HEAD..${ref}`])).out
       .split('\n').filter(Boolean).map((l) => { const [h, d, ...r] = l.split('|'); return { hash: h, date: d, subject: r.join('|') }; });
+    // Nicht „aktuell“ melden, nur weil eine Kopie (Spiegel) nichts Neues hat: ist die eigentliche Quelle nicht
+    // erreichbar, kann sie neuer sein – dann ehrlich „keine Verbindung“.
+    if (i > 0 && behind === 0 && list.slice(0, i).some((x) => x.home || (x.original && !x.mirror))) return { ok: false, msg: M('offline'), hash, date, subject, source: s, stale: true };
     return { ok: true, source: s, fellBack: i > 0, branch: s.branch, ff, hash, date, subject, behind, log };
   }
   return { ok: false, msg: M('offline'), hash, date, subject };
@@ -1250,7 +1253,9 @@ async function pkgCheck(id, dir, source) {
   // Ohne Datum (GIMZZY): nach Versionsnummer – eine selbst eingespielte 3.0.0 wird nicht von einer 2.0.0 „aktualisiert“.
   const num = (t) => String(t || '').match(/\d+/g)?.map(Number) || [];
   const gt = (p, q) => { const a = num(p), b = num(q); for (let i = 0; i < Math.max(a.length, b.length); i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return false; };
-  const newer = v.tag ? list.filter((x) => x.tag !== v.tag && (x.date ? new Date(x.date) > new Date(v.date || 0) : gt(x.tag, v.tag))) : list.slice(0, 1);
+  // Dieselbe Version neu hochgeladen (andere SHA-256 unter demselben Namen, z. B. ein reparierter Build) zählt auch.
+  const reup = (x) => x.tag === v.tag && x.sha && v.sha256 && x.sha.toLowerCase() !== v.sha256.toLowerCase();
+  const newer = v.tag ? list.filter((x) => reup(x) || (x.tag !== v.tag && (x.date ? new Date(x.date) > new Date(v.date || 0) : gt(x.tag, v.tag)))) : list.slice(0, 1);
   return { ok: true, source, fellBack: false, branch: 'release', ff: true, hash: v.tag || '?', date: v.date, subject: v.name || '',
     behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name })) };
 }

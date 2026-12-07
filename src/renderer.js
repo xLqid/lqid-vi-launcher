@@ -263,10 +263,10 @@ function renderTitleStatus() {
 
 // ------------------------------------------------------------ Update-Quellen
 const icoOpen = '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-function sourceOrder() {
+function sourceOrder(P = PROJECT) {
   // Victory heißt jetzt Darner – die einzige Quelle. Zieht Darner um (Commit „… moved to https://…“), folgt der
   // Launcher dorthin (cfg.darnerUrl).
-  if (PROJECT === 'victory') {
+  if (P === 'victory') {
     const list = [];
     const own = cfg.darnerUrl && !/codefloe\.com|codeberg\.org|gtahub\.st/.test(cfg.darnerUrl) ? cfg.darnerUrl : '';
     if (own) list.push({ id: own.replace(/^https:\/\/[^/]+\//, '').replace(/\.git$/, ''), url: own, web: own.replace(/\.git$/, ''), branch: 'main', original: true });
@@ -276,7 +276,7 @@ function sourceOrder() {
     list.push({ id: 'codefloe.com/TrustNo1/Darner', url: DARNER_URL, web: DARNER_URL.replace(/\.git$/, ''), branch: 'main', original: true });
     return list;
   }
-  if (PKGUI[PROJECT]) { const k = PKGUI[PROJECT]; return [{ id: k.repo, pkg: PROJECT, url: k.web, web: k.web, branch: 'release', original: true }]; }
+  if (PKGUI[P]) { const k = PKGUI[P]; return [{ id: k.repo, pkg: P, url: k.web, web: k.web, branch: 'release', original: true }]; }
   const list = (cfg.sources || []).filter((s) => s.reachable !== false);
   if (!list.length) return [];
   if (!cfg.updSource || cfg.updSource === 'auto') return list;
@@ -370,6 +370,7 @@ async function checkUpdates(manual = false) {
     const key = upd.log[0]?.hash;
     if (manual || (askedFor !== key && !isSkipped())) { askedFor = key; if (!running) openDialog(); }
   } else if (manual && upd.ok) toast(t('upd.latest'), 'ok');
+  const pb = $(`#projSeg button[data-proj="${PROJECT}"]`); if (pb) pb.classList.toggle('has-upd', !!(upd.ok && upd.behind > 0));
 }
 
 function renderUpdates() {
@@ -378,6 +379,7 @@ function renderUpdates() {
   if (!upd) return;
   $('#verHash').textContent = upd.hash || '–';
   $('#verInfo').textContent = (upd.date ? `${fmtDate(upd.date)} · ${upd.subject || ''}` : (upd.msg || '')) + (upd.source && !upd.source.original ? `  ·  ${t('src.via', { id: upd.source.id })}` : '');
+  if (PROJECT === 'gimzzy') $('#verInfo').textContent += `  ·  ${t('upd.gimzzyNote')}`;
   const list = $('#changes');
   if (!upd.ok) {
     $('#verState').innerHTML = `<span class="pill">${esc(upd.msg)}</span>`;
@@ -858,3 +860,20 @@ setInterval(async () => {
   const z = await window.vi.pkg.scanZip(PROJECT, pdir());
   if (z) autoZip(z);
 }, 2 * 60 * 1000);
+
+// Die anderen Projekte im Hintergrund prüfen: ein Punkt am Projekt-Schalter zeigt, wo es etwas Neues gibt; bei
+// Paket-Projekten mit „Updates automatisch“ steht beim Umschalten dann sofort das Update an.
+const pdirOf = (p) => (PKGUI[p] ? (cfg[PKGUI[p].dirKey] || PKGUI[p].def) : cfg.victoryDir);
+async function checkOthers() {
+  if (updating || installing) return;
+  for (const p of ['victory', ...Object.keys(PKGUI)]) {
+    const b = $(`#projSeg button[data-proj="${p}"]`); if (!b) continue;
+    if (p === PROJECT) { b.classList.toggle('has-upd', !!(upd?.ok && upd.behind > 0)); continue; }
+    let r = null;
+    try { r = await window.vi.upd.check(pdirOf(p), sourceOrder(p)); } catch { /* nicht installiert */ }
+    b.classList.toggle('has-upd', !!(r?.ok && r.behind > 0));
+    b.title = r?.ok && r.behind > 0 ? t('upd.otherNew', { p: PNAME[p], n: r.behind }) : '';
+  }
+}
+setTimeout(checkOthers, 20 * 1000);
+setInterval(checkOthers, 30 * 60 * 1000);

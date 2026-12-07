@@ -402,7 +402,8 @@ body.running .play svg { fill: none; stroke: #fff; }
 
 body:not(.p-victory) .only-victory, body.p-pkg [data-hide-cnf], body:not(.p-pkg) .only-pkg { display: none !important; }
 #projSeg { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-#projSeg button { font-size: 11px; letter-spacing: .5px; }
+#projSeg button { font-size: 11px; letter-spacing: .5px; position: relative; }
+#projSeg button.has-upd::after { content: ''; position: absolute; top: 4px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: #ffb547; box-shadow: 0 0 6px #ffb547; }
 .lang.proj { margin-bottom: 10px; }
 
 .ver-card { flex-wrap: wrap; }
