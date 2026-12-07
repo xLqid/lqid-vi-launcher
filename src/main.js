@@ -316,7 +316,7 @@ ipcMain.handle('menu:reset', (_e, dir) => {
 });
 
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
-ipcMain.on('sys:logs', (_e, project, dir) => { const d = isPkg(dir) ? path.join(cnfCur(dir), 'logs') : fl(dir || '').logs; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+ipcMain.on('sys:logs', (_e, project, dir) => { const d = pkgOf(dir) === 'gimzzy' && fs.existsSync(path.join(cnfCur(dir), 'bin', 'launch.ps1')) ? path.join(GIMZZY_HOME, 'logs') : isPkg(dir) ? path.join(cnfCur(dir), 'logs') : fl(dir || '').logs; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
   const r = kind === 'file'
@@ -552,9 +552,36 @@ async function pkgPlay(cfg) {
 // GIMZZY: so, wie sein bin\launch.ps1 (und XSEmu) larp.exe startet – alle LARP_*-Variablen weg, dann Cache und
 // Spielstände im eigenen Ordner (current\cache, current\data, wie bei den anderen Paketen), Bildrate, Größe, DLSS/FSR;
 // Maus & Tastatur über bin\bindings.ini, Raytracing- und Grafik-Stufe wie sein options.ini sie setzt.
+const GIMZZY_HOME = path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'GimzzyLarp');
 function gimzzyPlay(cfg, cur, set) {
   const exe = path.join(cur, PKG_EXE);
   if (!fs.existsSync(cfg.gameExe || '')) return { ok: false, msg: M('noGame') };
+  const ps1 = path.join(cur, 'bin', 'launch.ps1');
+  if (fs.existsSync(ps1)) {
+    // Ab 3.0 startet der Launcher GIMZZYs eigenes bin\launch.ps1 – es setzt mehr als die dokumentierten Schalter
+    // (bin\extra-env.txt, MFG Unlocker, Aufnahme-Threads). Seine Werte bekommt es über options.ini und game-dir.txt;
+    // Spielstände und Logs liegen dann wie bei GIMZZY selbst in %APPDATA%\GimzzyLarp.
+    try {
+      const ini = path.join(cur, 'options.ini');
+      setIni(ini, 'frame_rate', ['30', '40', '60'].includes(set.GIMZZY_FPS) ? set.GIMZZY_FPS : '60');
+      setIni(ini, 'keyboard', set.GIMZZY_MNK === '0' ? 'off' : 'on');
+      setIni(ini, 'shader_wait', set.GIMZZY_WAIT === '0' ? 'skip' : 'full');
+      setIni(ini, 'ray_tracing', ['reduced', 'off'].includes(set.GIMZZY_RT) ? set.GIMZZY_RT : 'full');
+      setIni(ini, 'graphics', set.GIMZZY_GFX === 'ultra' ? 'ultra' : 'default');
+      fs.writeFileSync(path.join(cur, 'game-dir.txt'), `${path.dirname(cfg.gameExe)}\r\n`);
+      // Ohne gespeicherten Cache-Ordner fragt launch.ps1 in der Konsole nach – die sieht hier keiner: im Paket lassen.
+      const pick = path.join(GIMZZY_HOME, 'cache-dir.txt');
+      if (!fs.existsSync(pick)) { fs.mkdirSync(GIMZZY_HOME, { recursive: true }); fs.writeFileSync(pick, 'default\r\n'); }
+    } catch (e) { send('game:log', `! ${e.message}`); }
+    const a = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Resolution', /^\d{3,4}x\d{3,4}$/.test(set.GIMZZY_RES || '') ? set.GIMZZY_RES : '1920x1080'];
+    if (set.GIMZZY_CONSOLE === 'series-s') a.push('-SeriesS');
+    if (set.GIMZZY_INTRO === '1') a.push('-Intro');
+    const env = toolEnv();
+    for (const k of Object.keys(env)) if (/^LARP_/i.test(k)) delete env[k];
+    spawnGame('powershell.exe', a, cur, env, (code) => send('game:exit', code));
+    if (set.GIMZZY_BORDERLESS !== '0') cnfBorderless(exe);
+    return { ok: true };
+  }
   const env = toolEnv();
   for (const k of Object.keys(env)) if (/^LARP_/i.test(k)) delete env[k];
   Object.assign(env, {
@@ -885,8 +912,15 @@ async function instState(dir, project) {
   if (PKG[project]) {
     const cur = cnfCur(dir);
     const pkg = fs.existsSync(path.join(cur, PKG_EXE));
-    return { git: true, vc: true, rust: true, lqid: true, repo: pkg, built: pkg,
-      dlss: pkg && fs.existsSync(path.join(dir, `.lqid-${project}-configured`)) };
+    let dlss = pkg && fs.existsSync(path.join(dir, `.lqid-${project}-configured`));
+    // GIMZZY: die NVIDIA-Einstellung direkt beim Treiber nachsehen (sein nvidia-profile.ps1 -Status) – sie kann schon
+    // gesetzt sein (z. B. von CNFs Einrichtung, dasselbe Profil für larp.exe), auch wenn das Paket aus einer Zip kam.
+    const ps1 = path.join(cur, 'bin', 'nvidia-profile.ps1');
+    if (project === 'gimzzy' && pkg && fs.existsSync(ps1)) {
+      dlss = (await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ps1, '-Status'])).code === 0;
+      if (dlss) try { fs.writeFileSync(path.join(dir, '.lqid-gimzzy-configured'), new Date().toISOString()); } catch { /* egal */ }
+    }
+    return { git: true, vc: true, rust: true, lqid: true, repo: pkg, built: pkg, dlss };
   }
   return {
     git: await has('git', ['--version']),
@@ -1293,6 +1327,7 @@ function visibleCmd(dir, n, cmd) {
 // des Ziels vorher nach <Launcher-Daten>\save-backups\<Projekt>-<Zeit> sichern.
 const SAVE_PARTS = ['saves', 'storage'];
 function saveRoot(cfg, id) {
+  if (id === 'gimzzy' && fs.existsSync(path.join(projDir({ ...cfg, project: id }), 'current', 'bin', 'launch.ps1'))) return path.join(GIMZZY_HOME, 'data', '7952987A');
   if (PKG[id]) return path.join(projDir({ ...cfg, project: id }), 'current', 'data', '7952987A');
   return cfg.victoryDir ? path.join(fl(cfg.victoryDir).home, 'data', '7952987A') : '';
 }
