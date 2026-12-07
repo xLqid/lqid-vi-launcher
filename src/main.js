@@ -16,21 +16,22 @@ const VICTORY_LOGS = path.join(LOCAL, 'victory', 'logs');
 //  · GIMZZY – GIMZZYs larp 2.0.0 (teilt es selbst nur als Zip auf seinem Fluxer-Server, ohne Git-Heimat). Geladen wird
 //           die Kopie, die XSEmu (github.com/zortos293/XSEmu, runners/catalog.json: Version, Adresse, SHA-256) bereitstellt –
 //           dieselben Dateien ohne zwei fremde Mods, die ohne Lizenz beilagen. Start direkt über larp.exe wie bei XSEmu.
-//  · larp – github.com/iceboerg00/larp-amd (larp-amd-fix-*.zip, Community Enhanced Fork mit AMD-Fixes; läuft auch auf
-//           NVIDIA, bringt DLSS mit und hat Darners Maus & Tastatur mit Fahr-Steuerung, darner_mouse in options.ini)
+//  · LarpCity – github.com/larpcity/larp (früher gamingwithhomie/larp, das Original-larp; jetzt „LarpCity“): die
+//           NVIDIA-Windows-Releases, larp-vX-windows-FULL.zip; Fahren mit der Tastatur über controls.ini (keyboard_driving).
+//           Projekt-Kennung bleibt „larp“ (Ordner C:\Dev\larp, Einstellungen, Spielstände).
 const CNF_API = 'https://git.gtahub.st/api/v1/repos/recklessfish/CNF-Larp';
-const LARP_API = 'https://api.github.com/repos/iceboerg00/larp-amd';
+const LARP_API = 'https://api.github.com/repos/larpcity/larp';
 const XSEMU_CATALOG = 'https://raw.githubusercontent.com/zortos293/XSEmu/main/runners/catalog.json';
 const PKG = {
   cnf: { name: 'CNF', dirKey: 'cnfDir', def: 'C:\\Dev\\CNF', pre: 'CNF', host: 'GTA HUB' },
-  larp: { name: 'larp', dirKey: 'larpDir', def: 'C:\\Dev\\larp', pre: 'LARP', host: 'GitHub' },
+  larp: { name: 'LarpCity', dirKey: 'larpDir', def: 'C:\\Dev\\larp', pre: 'LARP', host: 'GitHub' },
   gimzzy: { name: 'GIMZZY', dirKey: 'gimzzyDir', def: 'C:\\Dev\\GIMZZY', pre: 'GIMZZY', host: 'XSEmu' },
 };
 function pkgOf(dir) {
   if (!dir) return '';
   for (const id of Object.keys(PKG)) if (fs.existsSync(path.join(dir, `.lqid-${id}`))) return id;
   if (!fs.existsSync(path.join(dir, 'current', 'series-x.cmd'))) return '';
-  try { if (/larp-amd/i.test(fs.readFileSync(path.join(dir, 'current', 'BUILD.txt'), 'utf8'))) return 'larp'; } catch { /* kein BUILD.txt */ }
+  try { if (/larp-amd|LarpCity/i.test(fs.readFileSync(path.join(dir, 'current', 'BUILD.txt'), 'utf8'))) return 'larp'; } catch { /* kein BUILD.txt */ }
   return /\\larp$/i.test(dir) ? 'larp' : 'cnf';
 }
 const isPkg = (dir) => !!pkgOf(dir);
@@ -536,11 +537,17 @@ async function pkgPlay(cfg) {
   const cmd = set[`${P}_CONSOLE`] === 'series-s' ? 'series-s.cmd' : 'series-x.cmd';
   if (!fs.existsSync(path.join(cur, cmd))) return { ok: false, msg: M('noCnf', { n: PKG[id].name }) };
   if (id === 'larp') {
-    // larps launch.ps1 liest nur options.ini: Darners Maus & Tastatur (W = Gas am Steuer) und die Bildrate dort setzen.
+    // LarpCitys launch.ps1 bricht bei unbekannten Schlüsseln in options.ini ab: dort nur die Bildrate. Das Fahren mit
+    // der Tastatur (W = Gas, S = Bremse/Rückwärts am Steuer) steht in controls.ini (keyboard_driving); fehlt die Datei,
+    // wird sie aus controls.example.ini angelegt (Classic-Belegung, wie ohne Datei).
     const ini = path.join(cur, 'options.ini');
     try {
-      setIni(ini, 'darner_mouse', set.LARP_DARNER === '0' ? 'off' : 'on');
+      const opts = fs.existsSync(ini) ? fs.readFileSync(ini, 'utf8') : '';
+      if (/darner_mouse/.test(opts) && !fs.existsSync(path.join(cur, 'bin', 'bindings.ini'))) fs.writeFileSync(ini, opts.replace(/^\s*darner_mouse\s*=.*\r?\n?/m, ''));
       if (['30', '40', '60'].includes(set.LARP_FPS)) setIni(ini, 'frame_rate', set.LARP_FPS);
+      const ctl = path.join(cur, 'controls.ini'), ex = path.join(cur, 'controls.example.ini');
+      if (!fs.existsSync(ctl) && fs.existsSync(ex)) fs.copyFileSync(ex, ctl);
+      if (fs.existsSync(ctl)) setIni(ctl, 'keyboard_driving', set.LARP_KBDRIVE === '0' ? '0' : '1');
     } catch (e) { send('game:log', `! options.ini: ${e.message}`); }
   }
   const a = ['/d', '/c', cmd];
@@ -1159,11 +1166,12 @@ async function pkgReleases(id) {
     return [{ tag: e.releaseTag, name: `GIMZZY larp ${e.releaseTag}`, date: '', url: e.assetUrl.replace('{tag}', e.releaseTag),
       size: e.assetSize || 0, sha: e.assetSha256 }];
   }
-  // larp-amd: keine Vorab- und keine zurückgezogenen Versionen („withdrawn“); das Paket ist die .zip, nicht die einzelne larp.exe.
-  const r = await fetch(`${LARP_API}/releases?per_page=20`, { headers: { ...UA, Accept: 'application/vnd.github+json' } });
+  // LarpCity: nur die NVIDIA-Windows-Releases – keine Vorab-/Test-Versionen, nicht die AMD- und Linux-Ausgaben (-amd,
+  // -linux), keine zurückgezogenen; das Paket ist die FULL-Zip (die UPDATE-Zip enthält keine DLSS-Dateien).
+  const r = await fetch(`${LARP_API}/releases?per_page=30`, { headers: { ...UA, Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
-  return (await r.json()).filter((x) => !x.draft && !x.prerelease && !/withdrawn|zurückgezogen|\btest\b/i.test(`${x.name} ${x.tag_name}`)).map((x) => {
-    const a = (x.assets || []).find((f) => /\.zip$/i.test(f.name) && f.size > 0);
+  return (await r.json()).filter((x) => !x.draft && !x.prerelease && !/withdrawn|zurückgezogen|\btest\b|-amd|-linux|\bamd\b|linux/i.test(`${x.name} ${x.tag_name}`)).map((x) => {
+    const a = (x.assets || []).find((f) => /windows-FULL\.zip$/i.test(f.name) && !/amd|linux/i.test(f.name) && f.size > 0);
     return a && { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size,
       sha: (a.digest || '').replace(/^sha256:/i, '') || ((x.body || '').match(/zip[^`\n]*`([0-9a-f]{64})`/i) || [])[1] };
   }).filter(Boolean).sort((p, q) => new Date(q.date) - new Date(p.date));

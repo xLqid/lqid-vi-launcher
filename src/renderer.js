@@ -11,13 +11,13 @@ const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 const DARNER_MIRROR = 'https://git.gtahub.st/github/codefloe.com--TrustNo1--Darner.git';
 // Darners eigenes Repo auf GTA HUB (seit 03.12.2026, vom Entwickler selbst).
 const DARNER_HOME = 'https://git.gtahub.st/TrustNo1/Darner.git';
-// Paket-Projekte (fertige Pakete aus Releases): CNF von GTA HUB, larp (larp-amd) von GitHub.
+// Paket-Projekte (fertige Pakete aus Releases): CNF von GTA HUB, LarpCity (larpcity/larp) von GitHub, GIMZZY.
 const PKGUI = {
   cnf: { name: 'CNF', dirKey: 'cnfDir', def: 'C:\\Dev\\CNF', P: 'CNF', repo: 'recklessfish/CNF-Larp', web: 'https://git.gtahub.st/recklessfish/CNF-Larp', kicker: 'CNF · recklessfish' },
-  larp: { name: 'larp', dirKey: 'larpDir', def: 'C:\\Dev\\larp', P: 'LARP', repo: 'iceboerg00/larp-amd', web: 'https://github.com/iceboerg00/larp-amd', kicker: 'larp · iceboerg00' },
+  larp: { name: 'LarpCity', dirKey: 'larpDir', def: 'C:\\Dev\\larp', P: 'LARP', repo: 'larpcity/larp', web: 'https://github.com/larpcity/larp', kicker: 'LarpCity · larpcity' },
   gimzzy: { name: 'GIMZZY', dirKey: 'gimzzyDir', def: 'C:\\Dev\\GIMZZY', P: 'GIMZZY', repo: 'GIMZZY larp (via XSEmu)', web: 'https://github.com/zortos293/XSEmu/blob/main/runners/catalog.json', kicker: 'GIMZZY · larp' },
 };
-const PNAME = { victory: 'Darner', cnf: 'CNF', larp: 'larp', gimzzy: 'GIMZZY' };
+const PNAME = { victory: 'Darner', cnf: 'CNF', larp: 'LarpCity', gimzzy: 'GIMZZY' };
 // Ordner des gewählten Projekts
 const pdir = () => (PKGUI[PROJECT] ? (cfg[PKGUI[PROJECT].dirKey] || PKGUI[PROJECT].def) : cfg.victoryDir);
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);

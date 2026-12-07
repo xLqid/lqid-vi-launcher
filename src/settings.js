@@ -61,10 +61,11 @@ const CNF_SCHEMA = [
   ] },
 ];
 let PROJECT = 'victory';
-// larp (iceboerg00/larp-amd): auch im Spiel mit F10; der Launcher setzt vor dem Start darner_mouse und frame_rate in options.ini.
+// LarpCity (larpcity/larp): auch im Spiel mit F10; der Launcher setzt vor dem Start frame_rate in options.ini und
+// keyboard_driving in controls.ini.
 const LARP_SCHEMA = [
-  { id: 'perf', title: { de: 'Start', en: 'Start' }, note: { de: 'DLSS/FSR, Frame Generation und Reflex stellst du im Spiel mit F10 ein, F9 zeigt die Leistung. Tasten stehen in bindings.ini im larp-Ordner (Darners Format).', en: 'DLSS/FSR, frame generation and Reflex are set in the game with F10, F9 shows performance. Keys live in bindings.ini in the larp folder (Darner’s format).' }, items: [
-    { v: 'LARP_DARNER', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Maus & Tastatur wie Darner', en: 'Mouse & keyboard like Darner' }, h: { de: 'Maus dreht die Kamera 1:1, am Steuer W = Gas, S = Bremse/Rückwärts. Ins Fenster klicken fängt die Maus, F6 gibt sie frei, [ und ] ändern die Empfindlichkeit', en: 'The mouse turns the camera 1:1, at the wheel W = gas, S = brake/reverse. Click into the window to capture the mouse, F6 lets it go, [ and ] change the sensitivity' } },
+  { id: 'perf', title: { de: 'Start', en: 'Start' }, note: { de: 'DLSS/FSR, Frame Generation und Reflex stellst du im Spiel mit F10 ein, F9 zeigt die Leistung, F7 die Ich-Perspektive. Tasten: controls.ini im LarpCity-Ordner (oder F10 → Steuerung).', en: 'DLSS/FSR, frame generation and Reflex are set in the game with F10, F9 shows performance, F7 first person. Keys: controls.ini in the LarpCity folder (or F10 → Controls).' }, items: [
+    { v: 'LARP_KBDRIVE', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Fahren mit der Tastatur', en: 'Keyboard driving' }, h: { de: 'Am Steuer: W = Gas, S = Bremse/Rückwärts, A/D lenken, Shift/Ctrl neigen, Leertaste Handbremse', en: 'At the wheel: W = gas, S = brake/reverse, A/D steer, Shift/Ctrl lean, Space handbrake' } },
     { v: 'LARP_CONSOLE', type: 'seg', l: { de: 'Konsolen-Profil', en: 'Console profile' }, h: { de: 'Series S braucht weniger Grafikspeicher (6–12 GB)', en: 'Series S needs less video memory (6–12 GB)' },
       o: [['series-x', 'Series X'], ['series-s', 'Series S']] },
     { v: 'LARP_FPS', type: 'seg', l: { de: 'Bildrate', en: 'Frame rate' }, h: { de: 'Ziel des Spiels (sein eigenes sind 30)', en: 'What the game aims for (its own is 30)' },
