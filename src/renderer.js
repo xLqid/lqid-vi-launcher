@@ -4,6 +4,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 
 const OPTIONS = {
   preloadMode: [['auto', '@opt.autoLong'], ['always', '@opt.always'], ['off', '@opt.off']],
+  pkgAuto: [['on', '@opt.on'], ['off', '@opt.off']],
 };
 const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 // Read-only-Kopie von codefloe.com/TrustNo1/Darner auf GTA HUB (das Codefloe-Repo ist seit 03.12.2026 weg).
@@ -358,6 +359,13 @@ async function checkUpdates(manual = false) {
   $('#btnCheck').disabled = false;
   renderUpdates();
   renderHistory();
+  // Paket-Projekte: neue Versionen von selbst holen (Einstellung „Updates automatisch“), bei GIMZZY auch eine neue Zip
+  // aus dem Downloads-Ordner, die du selbst vom Fluxer-Server geladen hast.
+  if (PKGUI[PROJECT] && cfg.pkgAuto !== 'off' && !running && !updating) {
+    const z = await window.vi.pkg.scanZip(PROJECT, pdir());
+    if (z) return autoZip(z);
+    if (upd.ok && upd.behind > 0) { toast(t('upd.autoNow', { p: PNAME[PROJECT], v: upd.log[0]?.subject || upd.log[0]?.hash || '' }), 'ok'); return installUpdate(); }
+  }
   if (upd.ok && upd.behind > 0) {
     const key = upd.log[0]?.hash;
     if (manual || (askedFor !== key && !isSkipped())) { askedFor = key; if (!running) openDialog(); }
@@ -700,6 +708,7 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
   // Victory → Darner: einmalig auf C:\Dev\Darner umstellen (der alte Victory-Ordner bleibt liegen) und Maus+Tastatur
   // dort wieder einschalten.
   if (cfg.darnerMig !== 1) { cfg.victoryOld = cfg.victoryDir; cfg.victoryDir = 'C:\\Dev\\Darner'; cfg.mnkMig = 0; cfg.darnerMig = 1; save(); }
+  if (!cfg.pkgAuto) { cfg.pkgAuto = 'on'; save(); }
   PROJECT = PKGUI[cfg.project] ? cfg.project : 'victory';
   applyProject();
   setLang(cfg.lang || 'de', false);
@@ -830,3 +839,22 @@ $('#btnInstZip').onclick = async () => {
   if (r.ok) { cfg[PKGUI[PROJECT].dirKey] = dir; save(); await loadMenu(); checkUpdates(); renderSaves(); }
   await refreshSystem(); checkInst(); renderTitleStatus();
 };
+
+async function autoZip(z) {
+  const log = $('#updLog');
+  toast(t('upd.autoZip', { p: PNAME[PROJECT], f: z.name }), 'ok');
+  updating = true; renderTitleStatus();
+  appendLog(log, `▸ ${t('upd.autoZip', { p: PNAME[PROJECT], f: z.name })}`);
+  const r = await window.vi.pkg.installZip(PROJECT, pdir(), z.file);
+  updating = false;
+  appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
+  toast(r.msg, r.ok ? 'ok' : 'err');
+  if (r.ok) { await loadMenu(); await refreshSystem(); return checkUpdates(); }
+  renderTitleStatus();
+}
+// Eine neue Zip im Downloads-Ordner (GIMZZY) bald bemerken, nicht erst beim nächsten Update-Check.
+setInterval(async () => {
+  if (PROJECT !== 'gimzzy' || cfg.pkgAuto === 'off' || running || updating || installing) return;
+  const z = await window.vi.pkg.scanZip(PROJECT, pdir());
+  if (z) autoZip(z);
+}, 2 * 60 * 1000);

@@ -1,8 +1,6 @@
-## LQID VI Launcher 1.9.0 – GIMZZY as fourth project
+## LQID VI Launcher 1.10.0 – automatic updates for CNF, larp and GIMZZY
 
-- **GIMZZY larp added** – the project switch now shows DARNER · CNF · LARP · GIMZZY. GIMZZY shares his build only as a zip on his Fluxer server; the launcher downloads the copy XSEmu provides (version, address and SHA-256 from XSEmu's public runner list on GitHub; the same files without two third-party mods that came without a licence) and sets the NVIDIA driver setting it needs against crashes once (Windows asks for admin rights).
-- **Install from zip:** "From zip file …" on the install page takes a package you downloaded yourself – e.g. GIMZZY 3.0.0 from his Fluxer server before XSEmu has it. A version you put in yourself is never "updated" back to an older one.
-- **GIMZZY settings:** console profile, resolution (1080p/1440p/4K/21:9), frame rate, ray tracing (full/reduced/off), graphics (default/ultra), mouse & keyboard, play at once, borderless fullscreen, intro. The first start builds all shaders (about 13 minutes, once).
-- **Saves:** GIMZZY keeps its saves in its own folder like the other packages and is part of the save transfer on the Paths page; a fresh install takes the newest saves of the other projects.
+- **Automatic updates** (Settings → Launcher, on by default): when CNF, larp or GIMZZY has a new version, the launcher installs it without asking while the game is not running – saves, shader cache, DLSS/FSR files and your settings stay, the old version stays as "Previous version".
+- **GIMZZY zips from your Downloads folder:** GIMZZY shares new builds only on his Fluxer server (behind his login, so the launcher cannot fetch them itself). Download the new Gimzzy zip there – the launcher notices it in your Downloads folder within two minutes and installs it (only zips downloaded after the installed version and not already installed).
 
-**Deutsch:** GIMZZY larp als viertes Projekt (Paket über XSEmu mit Prüfsumme, NVIDIA-Treiber-Einstellung einmal als Admin), „Aus Zip-Datei …“ für selbst geladene Pakete wie GIMZZY 3.0.0 vom Fluxer-Server, eigene Einstellungen (Auflösung, Raytracing, Ultra-Grafik …), Spielstände wie bei den anderen übertragbar.
+**Deutsch:** Updates automatisch (Einstellungen → Launcher, standardmäßig an): neue Versionen von CNF, larp und GIMZZY werden ohne Nachfrage installiert, wenn das Spiel nicht läuft. Für GIMZZY: neue Zip vom Fluxer-Server in den Downloads-Ordner laden – der Launcher bemerkt sie innerhalb von zwei Minuten und installiert sie.

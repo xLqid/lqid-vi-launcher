@@ -1200,7 +1200,7 @@ async function pkgInstall(id, dir, ch, local) {
     fs.renameSync(cur, prev);
   }
   fs.renameSync(pkg, cur);
-  fs.writeFileSync(path.join(cur, 'lqid-version.json'), JSON.stringify({ tag: rel.tag, name: rel.name, date: rel.date, sha256: got }, null, 2));
+  fs.writeFileSync(path.join(cur, 'lqid-version.json'), JSON.stringify({ tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }, null, 2));
   fs.writeFileSync(path.join(dir, `.lqid-${id}`), `LQID VI Launcher: ${n}\n`);
   fs.rmSync(tmp, { recursive: true, force: true });
   send(ch, `✓ ${M('cnfDone', { n, tag: rel.tag })}`);
@@ -1340,6 +1340,37 @@ function savesAuto(cfg, ch) {
     return r.ok ? r.msg : '';
   } catch (e) { send(ch, `! ${e.message}`); return ''; }
 }
+// Neue Pakete, die der Nutzer selbst lädt (GIMZZY teilt seine nur auf seinem Fluxer-Server, dort braucht es seine
+// Anmeldung – das lädt der Launcher nicht selbst): im Downloads-Ordner die neueste passende Zip, die nach der
+// installierten Version heruntergeladen wurde, fertig ist (seit 20 s unverändert) und nicht schon installiert ist.
+const ZIP_NAME = { gimzzy: /^gimzzy.*\.zip$/i };
+async function pkgScanZip(id, dir) {
+  if (!ZIP_NAME[id]) return null;
+  const dl = path.join(os.homedir(), 'Downloads');
+  let files = [];
+  try { files = fs.readdirSync(dl).filter((f) => ZIP_NAME[id].test(f)).map((f) => ({ f: path.join(dl, f), st: fs.statSync(path.join(dl, f)) })); } catch { return null; }
+  const z = files.filter((x) => x.st.isFile() && Date.now() - x.st.mtimeMs > 20000).sort((a, b) => b.st.mtimeMs - a.st.mtimeMs)[0];
+  if (!z) return null;
+  const v = cnfVersion(cnfCur(dir));
+  if (v) {
+    let since = Date.parse(v.installedAt || '') || 0;
+    if (!since) try { since = fs.statSync(path.join(cnfCur(dir), 'lqid-version.json')).mtimeMs; } catch { /* kein Datum */ }
+    if (z.st.mtimeMs <= since) return null;
+    const sha = await new Promise((res) => { const h = require('crypto').createHash('sha256'); fs.createReadStream(z.f).on('data', (d) => h.update(d)).on('end', () => res(h.digest('hex'))).on('error', () => res('')); });
+    if (!sha || sha === v.sha256) return null;
+  }
+  return { file: z.f, name: path.basename(z.f) };
+}
+ipcMain.handle('pkg:scanZip', (_e, id, dir) => pkgScanZip(id, dir).catch(() => null));
+ipcMain.handle('pkg:installZip', async (_e, id, dir, file) => {
+  if (!PKG[id] || !fs.existsSync(file || '')) return { ok: false, msg: '?' };
+  if (game || updating || (await victoryRunning())) return { ok: false, msg: M('stillRun') };
+  updating = true;
+  try {
+    const ok = await pkgInstall(id, dir, 'upd:log', file).catch((e) => { send('upd:log', String(e)); return false; });
+    return ok ? { ok: true, msg: M('cnfDone', { n: PKG[id].name, tag: path.basename(file) }) } : { ok: false, msg: M('cnfFail', { n: PKG[id].name }) };
+  } finally { updating = false; }
+});
 ipcMain.handle('pkg:fromZip', async (_e, id, dir) => {
   if (!PKG[id]) return { ok: false, msg: '?' };
   if (game || updating) return { ok: false, msg: M('stillRun') };
