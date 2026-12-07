@@ -85,6 +85,8 @@ const GIMZZY_SCHEMA = [
       o: [['full', { de: 'Voll', en: 'Full' }], ['reduced', { de: 'Reduziert', en: 'Reduced' }], ['off', { de: 'Aus', en: 'Off' }]] },
     { v: 'GIMZZY_GFX', type: 'seg', l: { de: 'Grafik', en: 'Graphics' }, h: { de: 'Ultra kostet Leistung', en: 'Ultra costs performance' }, o: [['default', { de: 'Standard', en: 'Default' }], ['ultra', 'Ultra']] },
     { v: 'GIMZZY_MNK', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Maus & Tastatur', en: 'Mouse & keyboard' }, h: { de: 'Wie GTA am PC: WASD, Maus-Kamera, Shift sprintet, Leertaste springt, R lädt nach', en: 'Like GTA on PC: WASD, mouse camera, Shift sprints, Space jumps, R reloads' } },
+    { v: 'GIMZZY_THREADS', type: 'seg', l: { de: 'Aufnahme-Threads', en: 'Recording threads' }, h: { de: 'Hängt das Spiel in belebten Gegenden für Sekunden, 5 probieren (GIMZZYs Tipp)', en: 'If the game freezes for seconds in busy places, try 5 (GIMZZY’s tip)' },
+      o: [['default', { de: 'Standard (8)', en: 'Default (8)' }], ['5', '5'], ['6', '6']] },
     { v: 'GIMZZY_WAIT', type: 'sw', on: '0', off: '', def: '', l: { de: 'Sofort spielen', en: 'Play at once' }, h: { de: 'Nicht auf fertige Shader warten (anfangs Ruckler)', en: 'Don’t wait for shaders (stutters at first)' } },
     { v: 'GIMZZY_BORDERLESS', type: 'sw', on: '1', off: '0', def: '1', l: { de: 'Randloses Vollbild', en: 'Borderless fullscreen' }, h: { de: 'Der Launcher legt das Spielfenster über den ganzen Bildschirm', en: 'The launcher lays the game window over the whole screen' } },
     { v: 'GIMZZY_INTRO', type: 'sw', on: '1', off: '', def: '', l: { de: 'Intro-Video zeigen', en: 'Show the intro video' }, h: { de: 'Sonst wird es übersprungen', en: 'Otherwise it is skipped' } },

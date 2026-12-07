@@ -568,6 +568,7 @@ function gimzzyPlay(cfg, cur, set) {
       setIni(ini, 'shader_wait', set.GIMZZY_WAIT === '0' ? 'skip' : 'full');
       setIni(ini, 'ray_tracing', ['reduced', 'off'].includes(set.GIMZZY_RT) ? set.GIMZZY_RT : 'full');
       setIni(ini, 'graphics', set.GIMZZY_GFX === 'ultra' ? 'ultra' : 'default');
+      setIni(ini, 'recording_threads', ['5', '6', '7', '8'].includes(set.GIMZZY_THREADS) ? set.GIMZZY_THREADS : 'default');
       fs.writeFileSync(path.join(cur, 'game-dir.txt'), `${path.dirname(cfg.gameExe)}\r\n`);
       // Ohne gespeicherten Cache-Ordner fragt launch.ps1 in der Konsole nach – die sieht hier keiner: im Paket lassen.
       const pick = path.join(GIMZZY_HOME, 'cache-dir.txt');
