@@ -1147,11 +1147,14 @@ ipcMain.handle('upd:run', async (_e, { repo, branch, source, ff }) => {
 const CNF_KEEP = [['data'], ['cache'], ['bin', 'dlss'], ['bin', 'streamline'], ['bin', 'fsr'], ['game-dir.txt'], ['bindings.ini'], ['controls.ini']];
 const UA = { 'User-Agent': 'LQID-VI-Launcher', Accept: 'application/json' };
 // Die Releases eines Paket-Projekts, neueste zuerst: { tag, name, date, url, size, sha }.
+// Vorabversionen (Release-Kandidaten, als „pre-release“ markiert) nur, wenn der Nutzer sie will (Einstellung).
+function wantPre() { try { return JSON.parse(fs.readFileSync(CFG_FILE, 'utf8')).pkgPre === 'on'; } catch { return false; } }
 async function pkgReleases(id) {
+  const pre = wantPre();
   if (id === 'cnf') {
     const r = await fetch(`${CNF_API}/releases?limit=10`, { headers: UA });
     if (!r.ok) throw new Error(`GTA HUB ${r.status}`);
-    return (await r.json()).filter((x) => !x.draft && !x.prerelease).map((x) => {
+    return (await r.json()).filter((x) => !x.draft && (pre || !x.prerelease)).map((x) => {
       const a = (x.assets || []).find((f) => f.name === 'larp.zip' && f.size > 0);
       return a && { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size,
         sha: ((x.body || '').match(/SHA-?256:\s*([0-9a-f]{64})/i) || [])[1] };
@@ -1170,7 +1173,7 @@ async function pkgReleases(id) {
   // -linux), keine zurückgezogenen; das Paket ist die FULL-Zip (die UPDATE-Zip enthält keine DLSS-Dateien).
   const r = await fetch(`${LARP_API}/releases?per_page=30`, { headers: { ...UA, Accept: 'application/vnd.github+json' } });
   if (!r.ok) throw new Error(`GitHub ${r.status}`);
-  return (await r.json()).filter((x) => !x.draft && !x.prerelease && !/withdrawn|zurückgezogen|\btest\b|-amd|-linux|\bamd\b|linux/i.test(`${x.name} ${x.tag_name}`)).map((x) => {
+  return (await r.json()).filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen|\btest\b|-amd|-linux|\bamd\b|linux/i.test(`${x.name} ${x.tag_name}`)).map((x) => {
     const a = (x.assets || []).find((f) => /windows-FULL\.zip$/i.test(f.name) && !/amd|linux/i.test(f.name) && f.size > 0);
     return a && { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size,
       sha: (a.digest || '').replace(/^sha256:/i, '') || ((x.body || '').match(/zip[^`\n]*`([0-9a-f]{64})`/i) || [])[1] };
@@ -1263,7 +1266,13 @@ async function pkgCheck(id, dir, source) {
   const gt = (p, q) => { const a = num(p), b = num(q); for (let i = 0; i < Math.max(a.length, b.length); i++) { if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0); } return false; };
   // Dieselbe Version neu hochgeladen (andere SHA-256 unter demselben Namen, z. B. ein reparierter Build) zählt auch.
   const reup = (x) => x.tag === v.tag && x.sha && v.sha256 && x.sha.toLowerCase() !== v.sha256.toLowerCase();
-  const newer = v.tag ? list.filter((x) => reup(x) || (x.tag !== v.tag && (x.date ? new Date(x.date) > new Date(v.date || 0) : gt(x.tag, v.tag)))) : list.slice(0, 1);
+  // Kennt die Quelle die installierte Version gar nicht, kam sie von woanders (z. B. larp-amd, bevor das Projekt auf
+  // LarpCity umgestellt wurde) – dann ist die neueste der Quelle das Update, egal welches Datum älter ist. Eine selbst
+  // eingespielte Zip (GIMZZY) zählt nicht als „fremd“: die vergleicht weiter nach Versionsnummer.
+  const known = list.some((x) => x.tag === v.tag);
+  const foreign = v.tag && !known && !(v.name || '').toLowerCase().endsWith('.zip') && !(id === 'gimzzy');
+  const newer = foreign ? list.slice(0, 1)
+    : v.tag ? list.filter((x) => reup(x) || (x.tag !== v.tag && (x.date ? new Date(x.date) > new Date(v.date || 0) : gt(x.tag, v.tag)))) : list.slice(0, 1);
   return { ok: true, source, fellBack: false, branch: 'release', ff: true, hash: v.tag || '?', date: v.date, subject: v.name || '',
     behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name })) };
 }

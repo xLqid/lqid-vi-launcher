@@ -5,6 +5,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const OPTIONS = {
   preloadMode: [['auto', '@opt.autoLong'], ['always', '@opt.always'], ['off', '@opt.off']],
   pkgAuto: [['on', '@opt.on'], ['off', '@opt.off']],
+  pkgPre: [['off', '@opt.off'], ['on', '@opt.on']],
 };
 const DARNER_URL = 'https://codefloe.com/TrustNo1/Darner.git';
 // Read-only-Kopie von codefloe.com/TrustNo1/Darner auf GTA HUB (das Codefloe-Repo ist seit 03.12.2026 weg).
@@ -103,7 +104,7 @@ function buildControls() {
     for (const [v, l] of OPTIONS[key]) {
       const b = document.createElement('button');
       b.textContent = tr(l); b.dataset.v = v;
-      b.onclick = () => { cfg[key] = typeof v === 'number' ? v : String(v); save(); syncControls(); };
+      b.onclick = () => { cfg[key] = typeof v === 'number' ? v : String(v); save(); syncControls(); if (key === 'pkgPre') setTimeout(() => { checkUpdates(true); checkOthers(); }, 500); };
       seg.appendChild(b);
     }
   });
@@ -711,6 +712,7 @@ window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst();
   // dort wieder einschalten.
   if (cfg.darnerMig !== 1) { cfg.victoryOld = cfg.victoryDir; cfg.victoryDir = 'C:\\Dev\\Darner'; cfg.mnkMig = 0; cfg.darnerMig = 1; save(); }
   if (!cfg.pkgAuto) { cfg.pkgAuto = 'on'; save(); }
+  if (!cfg.pkgPre) { cfg.pkgPre = 'off'; save(); }
   PROJECT = PKGUI[cfg.project] ? cfg.project : 'victory';
   applyProject();
   setLang(cfg.lang || 'de', false);

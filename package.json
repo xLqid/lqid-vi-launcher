@@ -1,7 +1,7 @@
 {
   "name": "lqid-vi-launcher",
   "productName": "LQID VI Launcher",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "description": "Launcher for VIctory-NVIDIA: play, settings, updates, install",
   "author": "Lqid",
   "main": "src/main.js",
