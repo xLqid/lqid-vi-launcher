@@ -1,6 +1,10 @@
-## LQID VI Launcher 1.12.0 – LarpCity update fix, pre-releases optional
+## LQID VI Launcher 1.13.0 – LarpCity only
 
-- **Fixed: the switch from larp-amd to LarpCity was not offered.** The installed larp-amd 4.6 was published a few hours after LarpCity v1.2.4, so the date comparison called it newer. A version the source does not know at all (it came from another source) now counts as outdated – LarpCity v1.2.4 is offered and, with automatic updates on, installed.
-- **"Pre-releases too"** (Settings → Launcher, off by default): CNF and LarpCity can also take release candidates and test builds marked as pre-release (LarpCity has v1.2.5 and v1.2.6-rc.1 as such right now). AMD and Linux builds stay skipped.
+- The launcher is now only for **LarpCity**. Darner, CNF and GIMZZY are gone, together with the project switch, the save transfer, the Darner build/patch code and the shader-preload screen.
+- **Second update source:** if GitHub (larpcity/larp) cannot be reached, updates come from the read-only copy on GTA HUB (git.gtahub.st/github/gamingwithhomie--larp), SHA-256 checked from the release table. The copy may lag behind; it never offers an older version.
+- **New icon:** "VI" in the launcher's pink-to-orange colours, also on the .exe.
+- Old settings of the removed projects are cleaned out of launcher.json on the first start. Your LarpCity folder, saves and settings are untouched.
 
-**Deutsch:** Behoben: der Wechsel von larp-amd zu LarpCity kam nicht an (larp-amd 4.6 war ein paar Stunden jünger als LarpCity v1.2.4). Eine Version, die die Quelle gar nicht kennt, gilt jetzt als veraltet. Neu: „Auch Vorabversionen“ (Einstellungen → Launcher, standardmäßig aus) für Release-Kandidaten von CNF und LarpCity.
+### Deutsch
+
+Der Launcher ist jetzt nur noch für **LarpCity** – Darner, CNF und GIMZZY samt Projekt-Umschalter, Spielstand-Übertragung und Preload-Anzeige sind raus. Neu: ist GitHub nicht erreichbar, kommen die Updates von der GTA-HUB-Kopie (mit SHA-256-Prüfung). Neues Icon „VI“ in den Launcher-Farben, auch für die .exe. Dein LarpCity-Ordner, Spielstände und Einstellungen bleiben unverändert.

@@ -1,42 +1,41 @@
 # LQID VI Launcher
 
-A free Windows launcher for [VIctory-NVIDIA](https://github.com/trustno1-coder/VIctory-NVIDIA): one click to play, every F1 setting in one place, Victory updates with rollback, shader preload with a progress bar, and a one-click Victory installer.
+A free Windows launcher for [LarpCity](https://github.com/larpcity/larp): one click to play, the start settings in one place, automatic LarpCity updates with a one-click way back, and a one-click installer.
 
 **[⬇ Download the latest release](../../releases/latest)** – a single portable `LQID-VI-Launcher.exe`, nothing to install.
 
 ![Play](docs/play.png)
 
-> **No game files are included.** This launcher only starts and manages VIctory-NVIDIA. You need your own legally obtained copy of the game.
+> **No game files are included.** This launcher only downloads, starts and manages LarpCity. You need your own legally obtained copy of the game.
 
 ## Features
 
-- **Play** – starts Victory with your settings; status of GPU scheduling, DLSS files, build and game at a glance; a live console.
-- **Shader preload with progress** – percentage, steps and remaining work instead of a wall of text. Runs only when needed (a new shader translator or graphics driver), or always/never.
-- **Settings** – every option of Victory's F1 menu (DLSS, frame generation 2×–6×, resolution, mouse & keyboard, image quality, advanced switches), saved to the same file the F1 menu uses.
-- **Victory updates** – checked on start and every 30 minutes, installed and rebuilt with one click.
-  - **Previous version** – an update runs worse? Go back to the build before it with one click.
-  - **Skip** – skip an update until a newer one comes out.
-  - **Update sources** – the original repository, or the best fork if the original is ever offline (ranked automatically, with a warning before third-party code is built).
-- **Rebuilds by itself** – if Victory's code is newer than the program, it is rebuilt before the game starts.
-- **Install Victory** – sets up everything on a new PC: Git, Visual Studio Build Tools, Rust, Victory, NVIDIA DLSS & Frame Generation, and the build. Steps that are already done are skipped.
+- **Play** – starts LarpCity (Series X or Series S profile) with your settings; GPU scheduling, DLSS files, install and game at a glance; a live console.
+- **Settings** – keyboard driving (W = gas, S = brake/reverse), console profile, frame rate, borderless fullscreen, intro video. DLSS/FSR, frame generation and Reflex stay in the game's own F10 menu.
+- **Updates** – checked on start and every 30 minutes. Only the NVIDIA Windows releases are used, and every download is checked against the release's SHA-256.
+  - **Automatic** – new versions install by themselves while the game is closed (can be turned off).
+  - **Pre-releases** – optional: release candidates and test builds too.
+  - **Your stuff stays** – saves, shader cache, game folder, `controls.ini` and your `options.ini` values move along with every update.
+  - **Previous version** – an update runs worse? Go back to the one before with one click.
+  - **Second source** – if GitHub cannot be reached, the launcher uses the read-only copy on [GTA HUB](https://git.gtahub.st/github/gamingwithhomie--larp) (it may lag behind a little).
+- **Install LarpCity** – downloads the package, sets the game folder and, on NVIDIA, the driver shader heap (`larp.exe nv-profile`, once, asks for admin). Or install from a zip you downloaded yourself.
 - **Launcher updates** – the launcher checks this repository for new releases and updates itself after asking.
 - **Deutsch / English**, remembers its window size and position, your own banner picture.
 
-| Preload | Settings |
+| Settings | Updates |
 |---|---|
-| ![Preload](docs/preload.png) | ![Settings](docs/settings.png) |
-| **Updates** | **Install Victory** |
-| ![Updates](docs/updates.png) | ![Install](docs/install.png) |
+| ![Settings](docs/settings.png) | ![Updates](docs/updates.png) |
+| **Install LarpCity** | |
+| ![Install](docs/install.png) | |
 
 ## Getting started
 
 1. Download `LQID-VI-Launcher.exe` from the [releases](../../releases/latest).
-2. Put it anywhere – ideally in your Victory folder, then it finds Victory by itself.
-3. No Victory yet? Open **Install Victory** and click **Install**.
-4. Under **Paths**, pick your Victory folder and your game executable (`game_scarlett_master.exe`).
-5. Click **PLAY**.
+2. Under **Paths**, pick your game executable (`game_scarlett_master.exe`).
+3. Open **Install LarpCity** and click **Install** (default folder `C:\Dev\larp`).
+4. Click **PLAY**. The very first start builds all shaders once, which takes a while.
 
-Requirements: Windows 10/11, an NVIDIA RTX card for DLSS (RTX 40/50 for frame generation, hardware-accelerated GPU scheduling on).
+Requirements: Windows 10/11, an NVIDIA RTX card (RTX 40/50 for frame generation, hardware-accelerated GPU scheduling on).
 
 ## Building from source
 
@@ -46,22 +45,18 @@ npm start          # run
 npm run dist       # build dist/LQID-VI-Launcher.exe
 ```
 
-## How it changes Victory
-
-The launcher applies one small patch to Victory (`src/patches/`): when you restart from the F1 menu (preload, clear shader cache, the first-start warm-up), the game hands the restart to the launcher instead of opening a PowerShell window of its own. Everything else is Victory as published.
-
 ## License
 
-[GPL-3.0](LICENSE), like VIctory-NVIDIA. Free to use, share and change; changed versions you share must stay open source.
+[GPL-3.0](LICENSE). Free to use, share and change; changed versions you share must stay open source.
 
-This project is not affiliated with Rockstar Games, Take-Two Interactive or the VIctory-NVIDIA authors.
+This project is not affiliated with Rockstar Games, Take-Two Interactive or the LarpCity authors.
 
 ---
 
 ### Deutsch
 
-Kostenloser Windows-Launcher für VIctory-NVIDIA: Spielen mit einem Klick, alle F1-Einstellungen, Victory-Updates mit **„Vorherige Version“** und **„Überspringen“**, Shader-Preload mit Fortschrittsbalken, automatisches Neubauen und Victory-Installation mit einem Klick. Der Launcher aktualisiert sich selbst über dieses Repository.
+Kostenloser Windows-Launcher für **LarpCity**: Spielen mit einem Klick, Start-Einstellungen (Fahren mit W/S, Series X/S, Bildrate, randloses Vollbild), automatische LarpCity-Updates mit SHA-256-Prüfung und **„Vorherige Version“**, Installation mit einem Klick. Spielstände, Shader-Cache und Einstellungen bleiben bei jedem Update erhalten. Ist GitHub nicht erreichbar, holt der Launcher die Updates von der GTA-HUB-Kopie. Der Launcher aktualisiert sich selbst über dieses Repository.
 
 **Keine Spieldateien enthalten** – du brauchst deine eigene, legal erworbene Kopie.
 
-Start: `LQID-VI-Launcher.exe` aus den [Releases](../../releases/latest) laden, am besten in den Victory-Ordner legen, unter **Pfade** Victory-Ordner und Spiel wählen, **SPIELEN**.
+Start: `LQID-VI-Launcher.exe` aus den [Releases](../../releases/latest) laden, unter **Pfade** das Spiel wählen, unter **LarpCity installieren** auf **Installieren** klicken, dann **SPIELEN**.

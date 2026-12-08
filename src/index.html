@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:">
-<title>LQID VI Launcher</title>
+<title>LQID VI Launcher · LarpCity</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -40,15 +40,9 @@
           <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span data-i18n="nav.paths">Pfade</span>
         </button>
         <button class="nav-item" data-page="inst">
-          <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-i18n="nav.inst">Victory installieren</span>
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-i18n="nav.inst">LarpCity installieren</span>
         </button>
 
-        <div class="lang proj">
-          <div class="lang-label"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span data-i18n="nav.proj">Projekt</span></div>
-          <div class="lang-seg" id="projSeg">
-            <button data-proj="victory">DARNER</button><button data-proj="cnf">CNF</button><button data-proj="larp">LARPCITY</button><button data-proj="gimzzy">GIMZZY</button>
-          </div>
-        </div>
         <div class="lang">
           <div class="lang-label"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.6 3.6 5.4 3.6 8.5s-1 5.9-3.6 8.5c-2.6-2.6-3.6-5.4-3.6-8.5s1-5.9 3.6-8.5z"/></svg><span data-i18n="nav.lang">Sprache</span></div>
           <div class="lang-seg" id="langSeg">
@@ -61,7 +55,7 @@
         <div class="ss-title" data-i18n="sys.title">SYSTEM</div>
         <div class="ss-row" id="stHags"><i></i><span data-i18n="sys.hags">GPU-Planung</span></div>
         <div class="ss-row" id="stDlss"><i></i><span data-i18n="sys.dlss">DLSS-Dateien</span></div>
-        <div class="ss-row" id="stBuilt"><i></i><span data-i18n="sys.built">Victory gebaut</span></div>
+        <div class="ss-row" id="stBuilt"><i></i><span data-i18n="sys.built">LarpCity installiert</span></div>
         <div class="ss-row" id="stGame"><i></i><span data-i18n="sys.game">Spiel gefunden</span></div>
         <div class="ss-ver" id="ssVer" data-i18n="sys.ver">Version …</div>
         <div class="ss-self" id="ssSelf"></div>
@@ -89,7 +83,7 @@
           </svg>
           <div class="grid"></div>
           <div class="hero-text">
-            <div class="kicker" id="heroKicker">Darner · TrustNo1</div>
+            <div class="kicker" id="heroKicker">LarpCity · NVIDIA</div>
             <h1>GTA <span>VI</span></h1>
             <div class="hero-sub" id="heroSub"></div>
           </div>
@@ -98,22 +92,6 @@
           </button>
         </div>
 
-        <div class="prog hidden" id="prog">
-          <div class="prog-top">
-            <div>
-              <div class="kicker" data-i18n="pre.kicker">SHADER-PRELOAD</div>
-              <div class="prog-phase" id="progPhase" data-i18n="pre.prep">Wird vorbereitet …</div>
-            </div>
-            <div class="prog-pct" id="progPct">0<small>%</small></div>
-          </div>
-          <div class="bar" id="progBar"><div class="fill" id="progFill"></div></div>
-          <div class="prog-meta"><span id="progCount">–</span><span id="progTime"></span></div>
-          <div class="steps">
-            <div class="step" data-step="1"><i>1</i><span data-i18n="pre.s1">Shader übersetzen</span></div>
-            <div class="step" data-step="2"><i>2</i><span data-i18n="pre.s2">Pipelines bauen</span></div>
-            <div class="step" data-step="3"><i>3</i><span data-i18n="pre.s3">Bibliothek</span></div>
-          </div>
-        </div>
 
         <div class="upd-banner hidden" id="updBanner">
           <i></i><span id="updBannerText"></span>
@@ -132,7 +110,6 @@
             <span class="ch-title" data-i18n="console.title">Konsole</span>
             <div class="ch-actions">
               <button class="btn ghost sm" id="btnLogs" data-i18n="console.logs">Log-Ordner</button>
-              <button class="btn ghost sm" id="btnFull" data-i18n="console.full">Vollbild</button>
             </div>
           </div>
           <pre class="console" id="gameLog"><span class="muted" data-i18n="console.ready"></span></pre>
@@ -150,9 +127,8 @@
         </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="set.launcher">Launcher</span></div>
-          <div class="row only-pkg"><div class="rl"><b data-i18n="set.pkgAuto"></b><small data-i18n="set.pkgAutoH"></small></div><div class="seg" data-key="pkgAuto"></div></div>
-          <div class="row only-pkg"><div class="rl"><b data-i18n="set.pkgPre"></b><small data-i18n="set.pkgPreH"></small></div><div class="seg" data-key="pkgPre"></div></div>
-          <div class="row only-victory"><div class="rl"><b data-i18n="gfx.preload"></b><small data-i18n="gfx.preloadH"></small></div><div class="seg" data-key="preloadMode"></div></div>
+          <div class="row"><div class="rl"><b data-i18n="set.pkgAuto"></b><small data-i18n="set.pkgAutoH"></small></div><div class="seg" data-key="pkgAuto"></div></div>
+          <div class="row"><div class="rl"><b data-i18n="set.pkgPre"></b><small data-i18n="set.pkgPreH"></small></div><div class="seg" data-key="pkgPre"></div></div>
         </div>
         <div id="settingsRoot"></div>
       </section>
@@ -169,16 +145,11 @@
           </div>
           <div class="ver-state" id="verState"></div>
           <div class="ver-actions">
-            <button class="btn ghost" id="btnRebuild" data-hide-cnf="1" data-i18n="upd.rebuild">Victory neu bauen</button>
             <button class="btn ghost" id="btnCheck" data-i18n="upd.check">Jetzt prüfen</button>
             <button class="btn ghost" id="btnRollback" disabled data-i18n="upd.rollback">Vorherige Version</button>
             <button class="btn primary" id="btnUpdate" disabled data-i18n="upd.install">Update installieren</button>
           </div>
           <button class="ver-src" id="projSrc" title=""><span class="ps-k" data-i18n="proj.src">Quelle</span><span id="projSrcV">–</span></button>
-        </div>
-        <div class="card" id="srcCard" style="display:none">
-          <div class="card-head"><span class="ch-title" data-i18n="src.title">Update-Quelle</span><div class="ch-actions"><span class="muted" id="srcInfo"></span><button class="btn ghost sm" id="btnScan" data-i18n="src.scan">Quellen aktualisieren</button></div></div>
-          <ul class="srcs" id="srcs"></ul>
         </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="upd.changes">Neue Änderungen</span><span class="muted" id="chgCount"></span></div>
@@ -196,8 +167,8 @@
         <p class="page-sub" data-i18n="paths.sub"></p>
         <div class="card">
           <div class="field">
-            <label data-i18n="paths.victory">Victory-Ordner</label>
-            <div class="fi"><input id="inVictory" spellcheck="false"><button class="btn ghost" data-pick="folder" data-target="inVictory" data-i18n="paths.change">Ändern</button><button class="btn ghost icon" data-open="inVictory" data-i18n-title="paths.open"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></div>
+            <label data-i18n="paths.larp">LarpCity-Ordner</label>
+            <div class="fi"><input id="inLarp" spellcheck="false"><button class="btn ghost" data-pick="folder" data-target="inLarp" data-i18n="paths.change">Ändern</button><button class="btn ghost icon" data-open="inLarp" data-i18n-title="paths.open"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button></div>
           </div>
           <div class="field">
             <label data-i18n="paths.game">Spiel · game_scarlett_master.exe</label>
@@ -208,11 +179,6 @@
             <div class="fi"><input id="inBanner" spellcheck="false" data-i18n-ph="paths.default"><button class="btn ghost" data-pick="image" data-target="inBanner" data-i18n="paths.pickImg">Bild wählen</button><button class="btn ghost" id="btnBannerReset" data-i18n="paths.default">Standard</button></div>
           </div>
         </div>
-        <div class="card">
-          <div class="card-head"><span class="ch-title" data-i18n="saves.title">Spielstände</span><span class="muted" id="savesTo"></span></div>
-          <p class="muted" data-i18n="saves.sub"></p>
-          <div id="savesList"></div>
-        </div>
         <div class="card hint">
           <b data-i18n="paths.hagsT">GPU-Planung</b>
           <p data-i18n="paths.hagsP"></p>
@@ -220,9 +186,9 @@
         </div>
       </section>
 
-      <!-- VICTORY INSTALLIEREN -->
+      <!-- LARPCITY INSTALLIEREN -->
       <section class="page" id="page-inst">
-        <h2 class="page-title" data-i18n="inst.title">Victory installieren</h2>
+        <h2 class="page-title" data-i18n="inst.title">LarpCity installieren</h2>
         <p class="page-sub" data-i18n="inst.sub"></p>
         <div class="card">
           <div class="field">
@@ -233,7 +199,7 @@
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="inst.steps">Schritte</span><span class="muted" id="instSummary"></span></div>
           <ul class="isteps" id="isteps"></ul>
-          <div class="inst-actions"><button class="btn ghost only-pkg" id="btnInstZip" data-i18n="inst.zip">Aus Zip-Datei …</button><button class="btn ghost" id="btnInstCheck" data-i18n="inst.recheck">Erneut prüfen</button><button class="btn primary" id="btnInstall" data-i18n="inst.btn">Installieren</button></div>
+          <div class="inst-actions"><button class="btn ghost" id="btnInstZip" data-i18n="inst.zip">Aus Zip-Datei …</button><button class="btn ghost" id="btnInstCheck" data-i18n="inst.recheck">Erneut prüfen</button><button class="btn primary" id="btnInstall" data-i18n="inst.btn">Installieren</button></div>
         </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="upd.log">Protokoll</span><span class="muted" id="instPhase"></span></div>
@@ -262,23 +228,6 @@
   </div>
 </div>
 
-<!-- Preload-Empfehlung -->
-<div class="modal hidden" id="preModal">
-  <div class="dialog">
-    <div class="dlg-art"><div class="sun small"></div></div>
-    <div class="dlg-body">
-      <div class="kicker teal" data-i18n="rec.kicker">EMPFEHLUNG</div>
-      <h3 data-i18n="rec.title">Shader vorab laden?</h3>
-      <p class="rec-why" id="recWhy"></p>
-      <p class="muted small" data-i18n="rec.note"></p>
-      <div class="dlg-actions">
-        <button class="btn ghost" id="recCancel" data-i18n="rec.cancel">Abbrechen</button>
-        <button class="btn ghost" id="recWithout" data-i18n="rec.without">Ohne Preload starten</button>
-        <button class="btn primary" id="recWith" data-i18n="rec.with">Mit Preload starten</button>
-      </div>
-    </div>
-  </div>
-</div>
 
 <!-- Allgemeine Rückfrage -->
 <div class="modal hidden" id="askModal">
