@@ -259,11 +259,24 @@ body.running .play svg { fill: none; stroke: #fff; }
 .changes li:last-child { border-bottom: 0; }
 .changes .h { font-family: "Cascadia Mono", Consolas, monospace; color: var(--pink); flex: none; }
 .changes .d { color: var(--dim); flex: none; margin-left: auto; }
+.vers { padding-bottom: 12px; max-height: 360px; overflow-y: auto; }
+.vers > .muted { padding: 8px 0; font-size: 12.5px; }
+.ver-item { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ver-item:last-child { border-bottom: 0; }
+.ver-head { display: flex; gap: 12px; font-size: 12.5px; }
+.ver-head .h { font-family: "Cascadia Mono", Consolas, monospace; color: var(--pink); flex: none; }
+.ver-head .s { font-weight: 600; }
+.ver-head .d { color: var(--dim); flex: none; margin-left: auto; }
+.notes { margin-top: 6px; font-size: 12px; line-height: 1.5; color: var(--muted, #c9c2d8); }
+.notes .nh { font-weight: 600; color: var(--text, #fff); margin-top: 6px; }
+.notes .nb { padding-left: 14px; position: relative; }
+.notes .nb::before { content: '•'; position: absolute; left: 3px; color: var(--pink); }
+.dlg-vers { max-height: 300px; margin: 12px 0; border-radius: 10px; background: #0d0918; border: 1px solid var(--line); padding: 2px 14px; }
 .changes.compact { max-height: 190px; margin: 12px 0; border-radius: 10px; background: #0d0918; border: 1px solid var(--line); padding: 4px 14px; }
 
 /* Dialog */
 .modal { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(5, 3, 10, .7); backdrop-filter: blur(6px); animation: fade .2s; }
-.dialog { width: 520px; border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 46, 136, .15); }
+.dialog { width: 600px; max-width: calc(100vw - 40px); border-radius: 18px; overflow: hidden; background: var(--card); border: 1px solid var(--line2); box-shadow: 0 30px 80px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 46, 136, .15); }
 .dlg-art { position: relative; height: 110px; background: linear-gradient(180deg, #2b0f55, #ff2e88 80%, #ff8c42); overflow: hidden; }
 .dlg-art .sun.small { top: 40px; }
 .dlg-body { padding: 20px 24px 22px; }

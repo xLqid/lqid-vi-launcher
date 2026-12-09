@@ -25,7 +25,7 @@ const SOURCES = [
   { id: 'github/gamingwithhomie--larp', host: 'GTA HUB', web: 'https://git.gtahub.st/github/gamingwithhomie--larp', api: 'https://git.gtahub.st/api/v1/repos/github/gamingwithhomie--larp', kind: 'gitea', mirror: true },
 ];
 const PKG_EXE = path.join('bin', 'larp.exe');
-const KEEP = [['data'], ['cache'], ['game-dir.txt'], ['controls.ini'], ['mods']];
+const KEEP = [['data'], ['cache'], ['game-dir.txt'], ['controls.ini'], ['user.ps1'], ['user.env'], ['mods']];
 const cur = (dir) => path.join(dir, 'current');
 const prevDir = (dir) => path.join(dir, 'previous');
 const settingsFile = (dir) => path.join(dir, 'lqid-larp-settings.txt');
@@ -377,17 +377,19 @@ const wantPre = () => readCfg().pkgPre === 'on';
 // Wunsch. Das Paket ist die FULL-Zip (die UPDATE-Zip enthält keine DLSS-Dateien).
 function pickReleases(list, src) {
   const pre = wantPre();
-  return list.filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen|\btest\b|-amd|-linux|\bamd\b|linux/i.test(`${x.name} ${x.tag_name}`)).map((x) => {
-    const a = (x.assets || []).find((f) => /windows-FULL\.zip$/i.test(f.name) && !/amd|linux/i.test(f.name) && f.size > 0);
+  // Gefiltert wird nach Tag und Datei, nicht nach dem Namen: „v1.3.0 - NVIDIA, AMD and Linux“ ist ein gemeinsames
+  // Release, dessen NVIDIA-Windows-Datei larp-v1.3.0-windows-FULL.zip heißt.
+  return list.filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen/i.test(x.name || '') && !/-(amd|linux|arc)\b/i.test(x.tag_name || '')).map((x) => {
+    const a = (x.assets || []).find((f) => /-windows-FULL\.zip$/i.test(f.name) && !/amd|linux|arc/i.test(f.name) && f.size > 0);
     if (!a) return null;
     // SHA-256: GitHub nennt sie am Anhang; sonst die Tabelle der Release-Notiz („| `datei.zip` | … | `SHA` |“).
     const row = (x.body || '').split(/\r?\n/).find((l) => l.includes(a.name) && /[0-9a-f]{64}/i.test(l));
     const sha = (a.digest || '').replace(/^sha256:/i, '') || (row ? row.match(/[0-9a-f]{64}/i)[0] : '');
-    return { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha, host: src.host };
+    return { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha, host: src.host, notes: String(x.body || '').slice(0, 6000) };
   }).filter(Boolean).sort((p, q) => new Date(q.date) - new Date(p.date));
 }
 async function releasesFrom(src) {
-  const url = src.kind === 'github' ? `${src.api}/releases?per_page=30` : `${src.api}/releases?limit=30`;
+  const url = src.kind === 'github' ? `${src.api}/releases?per_page=60` : `${src.api}/releases?limit=50`;
   const r = await fetch(url, { headers: src.kind === 'github' ? { ...UA, Accept: 'application/vnd.github+json' } : UA, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`${src.host} ${r.status}`);
   return pickReleases(await r.json(), src);
@@ -496,7 +498,7 @@ async function check(dir) {
     : !known && !src.mirror ? list.slice(0, 1)
       : list.filter((x) => reup(x) || (x.tag !== v.tag && new Date(x.date) > new Date(v.date || 0)));
   return { ok: true, source: { id: src.id, host: src.host, web: src.web, mirror: !!src.mirror }, hash: v.tag || v.name || '?', date: v.date, subject: v.name || '',
-    behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name })) };
+    behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name, notes: x.notes || '' })) };
 }
 ipcMain.handle('upd:check', (_e, dir) => check(dir));
 ipcMain.handle('upd:run', async (_e, dir) => {

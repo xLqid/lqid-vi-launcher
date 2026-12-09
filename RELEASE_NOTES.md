@@ -1,10 +1,9 @@
-## LQID VI Launcher 1.13.0 – LarpCity only
+## LQID VI Launcher 1.13.1
 
-- The launcher is now only for **LarpCity**. Darner, CNF and GIMZZY are gone, together with the project switch, the save transfer, the Darner build/patch code and the shader-preload screen.
-- **Second update source:** if GitHub (larpcity/larp) cannot be reached, updates come from the read-only copy on GTA HUB (git.gtahub.st/github/gamingwithhomie--larp), SHA-256 checked from the release table. The copy may lag behind; it never offers an older version.
-- **New icon:** "VI" in the launcher's pink-to-orange colours, also on the .exe.
-- Old settings of the removed projects are cleaned out of launcher.json on the first start. Your LarpCity folder, saves and settings are untouched.
+- **Asks again before every LarpCity update** and shows what changed: the release notes of each new version (headlines and points; checksum tables left out) in the dialog and on the Updates page. Install now, Later or Skip. "Automatic updates" is off now; turn it on in Settings if you want updates without asking.
+- **Fixed: LarpCity v1.3.0 was not found.** It is one release for NVIDIA, AMD and Linux, and its name ("NVIDIA, AMD and Linux") was filtered out. The launcher now picks releases by tag and file (`larp-…-windows-FULL.zip`), so shared releases count and AMD, Linux and Intel Arc builds stay out.
+- `user.ps1` and `user.env` (LarpCity's own launch settings since v1.3.1) move along with every update.
 
 ### Deutsch
 
-Der Launcher ist jetzt nur noch für **LarpCity** – Darner, CNF und GIMZZY samt Projekt-Umschalter, Spielstand-Übertragung und Preload-Anzeige sind raus. Neu: ist GitHub nicht erreichbar, kommen die Updates von der GTA-HUB-Kopie (mit SHA-256-Prüfung). Neues Icon „VI“ in den Launcher-Farben, auch für die .exe. Dein LarpCity-Ordner, Spielstände und Einstellungen bleiben unverändert.
+Der Launcher fragt wieder vor jedem LarpCity-Update und zeigt die Änderungen der neuen Versionen (im Fenster und auf der Update-Seite). „Updates automatisch“ ist jetzt aus und lässt sich in den Einstellungen wieder einschalten. Behoben: LarpCity v1.3.0 wurde nicht gefunden, weil das gemeinsame Release für NVIDIA, AMD und Linux am Namen aussortiert wurde. `user.ps1` und `user.env` ziehen bei Updates mit um.

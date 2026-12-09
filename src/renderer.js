@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
 const OPTIONS = {
-  pkgAuto: [['on', '@opt.on'], ['off', '@opt.off']],
+  pkgAuto: [['off', '@opt.off'], ['on', '@opt.on']],
   pkgPre: [['off', '@opt.off'], ['on', '@opt.on']],
 };
 const DEF_DIR = 'C:\\Dev\\larp';
@@ -220,6 +220,30 @@ function ask({ kicker, title, text, list, yes, no }) {
 }
 
 // ------------------------------------------------------------ Updates
+// Release-Notiz (Markdown) als kurze Liste: Überschriften fett, Punkte als Punkte; Tabellen (Prüfsummen), Code-Blöcke
+// und Links fallen weg bzw. werden zu Text.
+function notesHtml(md, max = 40) {
+  const out = []; let code = false;
+  for (let l of String(md || '').split(/\r?\n/)) {
+    if (/^\s*```/.test(l)) { code = !code; continue; }
+    l = l.replace(/^\s*>\s?/, '');
+    if (/^\s*\[!\w+\]\s*$/.test(l)) continue;
+    if (code || /^\s*\|/.test(l) || /^\s*(-{3,}|\*{3,})\s*$/.test(l) || !l.trim()) continue;
+    l = l.replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[`*_]{1,3}/g, '').trim();
+    if (!l || /^sha-?256|prüfsumme|checksum/i.test(l)) continue;
+    const h = l.match(/^#{1,6}\s*(.+)/), b = l.match(/^(?:[-+•]|\d+\.)\s+(.+)/);
+    out.push(h ? `<div class="nh">${esc(h[1])}</div>` : b ? `<div class="nb">${esc(b[1])}</div>` : `<div class="np">${esc(l)}</div>`);
+    if (out.length >= max) break;
+  }
+  return out.join('');
+}
+// Die neuen Versionen mit ihren Änderungen (neueste zuerst, höchstens drei mit Notiz).
+function versionsHtml(log) {
+  return log.slice(0, 12).map((c, i) => {
+    const n = i < 3 ? notesHtml(c.notes) : '';
+    return `<div class="ver-item"><div class="ver-head"><span class="h">${esc(c.hash)}</span><span class="s">${esc(c.subject)}</span><span class="d">${c.date ? ago(c.date) : ''}</span></div>${n ? `<div class="notes">${n}</div>` : ''}</div>`;
+  }).join('');
+}
 async function checkUpdates(manual = false) {
   if (updating) return;
   $('#btnCheck').disabled = true;
@@ -229,8 +253,8 @@ async function checkUpdates(manual = false) {
   $('#btnCheck').disabled = false;
   renderSrc(); renderUpdates(); renderHistory();
   if (upd.ok && upd.source?.mirror && manual) toast(t('src.mirrorUsed'), 'err');
-  // „Updates automatisch“: neue Versionen von selbst holen, solange das Spiel nicht läuft.
-  if (cfg.pkgAuto !== 'off' && upd.ok && upd.behind > 0 && !running && !updating && !isSkipped()) {
+  // „Updates automatisch“ (nur wenn eingeschaltet): neue Versionen ohne Nachfrage holen, solange das Spiel nicht läuft.
+  if (cfg.pkgAuto === 'on' && upd.ok && upd.behind > 0 && !running && !updating && !isSkipped()) {
     toast(t('upd.autoNow', { v: upd.log[0]?.hash || '' }), 'ok');
     return installUpdate();
   }
@@ -259,19 +283,19 @@ function renderUpdates() {
     banner.className = 'upd-banner'; $('#updBannerText').textContent = t('upd.avail', { x: nVer(upd.behind) });
     ver.className = 'ss-ver new'; ver.textContent = t('upd.verNew', { h: upd.hash });
     $('#chgCount').textContent = `${upd.behind}`;
-    list.innerHTML = upd.log.map((c) => `<li><span class="h">${esc(c.hash)}</span><span>${esc(c.subject)}</span><span class="d">${ago(c.date)}</span></li>`).join('');
+    list.innerHTML = versionsHtml(upd.log);
   } else {
     $('#verState').innerHTML = `<span class="pill ok"><i></i>${t('upd.current')}</span>`;
     $('#btnUpdate').disabled = true; $('#navUpdDot').classList.remove('on');
     banner.className = 'upd-banner current'; $('#updBannerText').textContent = t('upd.isCurrent', { h: upd.hash, d: fmtDate(upd.date) });
     ver.className = 'ss-ver ok'; ver.textContent = t('upd.verOk', { h: upd.hash });
     $('#chgCount').textContent = '';
-    list.innerHTML = `<li class="muted">${t('upd.none')}</li>`;
+    list.innerHTML = `<div class="muted">${t('upd.none')}</div>`;
   }
 }
 function openDialog() {
   $('#dlgTitle').textContent = t('dlg.titleN', { x: nVer(upd.behind) });
-  $('#dlgChanges').innerHTML = upd.log.slice(0, 12).map((c) => `<li><span class="h">${esc(c.hash)}</span><span>${esc(c.subject)}</span></li>`).join('');
+  $('#dlgChanges').innerHTML = versionsHtml(upd.log);
   $('#dlgNote').textContent = running ? t('dlg.noteRun') : isSkipped() ? t('upd.skippedNote') : t('dlg.note');
   $('#dlgInstall').disabled = running;
   $('#modal').classList.remove('hidden');
@@ -349,7 +373,7 @@ window.vi.on('game:exit', (code) => {
   setRunning(false);
   loadMenu();
   appendLog($('#gameLog'), code === 0 || code === null ? t('msg.ended') : t('msg.endedCode', { c: code }));
-  if (upd?.ok && upd.behind > 0) { if (cfg.pkgAuto !== 'off' && !isSkipped()) installUpdate(); else openDialog(); }
+  if (upd?.ok && upd.behind > 0) { if (cfg.pkgAuto === 'on' && !isSkipped()) installUpdate(); else openDialog(); }
 });
 $('#btnLogs').onclick = () => window.vi.sys.logs(pdir());
 $('#btnGraphics').onclick = () => window.vi.sys.graphics();
@@ -433,7 +457,8 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   // Aufräumen: Einträge der früheren Projekte (Darner, CNF, GIMZZY) braucht der Launcher nicht mehr.
   const old = ['project', 'victoryDir', 'victoryOld', 'cnfDir', 'gimzzyDir', 'darnerUrl', 'darnerMig', 'mnkMig', 'sources', 'sourcesAt', 'sourcesApi', 'sourcesGone', 'scanV', 'updSource', 'trustedFork', 'preloadMode', 'lastPreload', 'preloadDismissed', 'shaderTotal', 'savesAuto'];
   if (old.some((k) => k in cfg)) { for (const k of old) delete cfg[k]; save(); }
-  if (!cfg.pkgAuto) { cfg.pkgAuto = 'on'; save(); }
+  // Ab 1.13.1 fragt der Launcher wieder vor jedem Update (mit den Änderungen); automatisch nur, wenn man es einschaltet.
+  if (!cfg.askMig) { cfg.pkgAuto = 'off'; cfg.askMig = 1; save(); }
   if (!cfg.pkgPre) { cfg.pkgPre = 'off'; save(); }
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
