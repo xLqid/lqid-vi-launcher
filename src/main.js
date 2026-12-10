@@ -1,12 +1,13 @@
-// LQID VI Launcher – Hauptprozess. Ein Projekt: LarpCity (github.com/larpcity/larp, früher gamingwithhomie/larp).
+// LQID VI Launcher – Hauptprozess. Ein Projekt: LarpCity (git.larpcity.xyz/larpcity/larp, früher github.com/larpcity/larp).
 //
 // LarpCity kommt als fertiges Paket (Ordner „Larp“: bin\larp.exe, series-x.cmd / series-s.cmd, configure.cmd,
 // options.ini, controls.ini). Der Launcher lädt die NVIDIA-Windows-FULL-Zip aus den Releases (SHA-256 geprüft) nach
 // <Ordner>\current; die Vorversion bleibt in <Ordner>\previous. Spielstände (data\), Shader-Cache (cache\), Spielordner
 // (game-dir.txt), controls.ini und deine options.ini-Werte ziehen bei jedem Update mit um.
 //
-// Quellen: zuerst GitHub (larpcity/larp), ist das nicht erreichbar die Read-only-Kopie auf GTA HUB
-// (git.gtahub.st/github/gamingwithhomie--larp – sie spiegelt das Repo samt Release-Dateien, hinkt aber etwas hinterher).
+// Quellen: zuerst der eigene Server des Projekts (git.larpcity.xyz, Forgejo – seit Dez. 2026 das offizielle Zuhause);
+// ist der nicht erreichbar das alte GitHub-Repo larpcity/larp, zuletzt die Read-only-Kopie auf GTA HUB. Die beiden
+// Ausweich-Quellen hinken eventuell hinterher und bieten nie etwas Älteres an.
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, screen } = require('electron');
 const { spawn, execFile } = require('child_process');
 const path = require('path');
@@ -21,7 +22,8 @@ const WIN_FILE = path.join(CFG_DIR, 'window.json');
 
 const NAME = 'LarpCity';
 const SOURCES = [
-  { id: 'larpcity/larp', host: 'GitHub', web: 'https://github.com/larpcity/larp', api: 'https://api.github.com/repos/larpcity/larp', kind: 'github' },
+  { id: 'larpcity/larp', host: 'git.larpcity.xyz', web: 'https://git.larpcity.xyz/larpcity/larp', api: 'https://git.larpcity.xyz/api/v1/repos/larpcity/larp', kind: 'gitea' },
+  { id: 'larpcity/larp', host: 'GitHub', web: 'https://github.com/larpcity/larp', api: 'https://api.github.com/repos/larpcity/larp', kind: 'github', mirror: true },
   { id: 'github/gamingwithhomie--larp', host: 'GTA HUB', web: 'https://git.gtahub.st/github/gamingwithhomie--larp', api: 'https://git.gtahub.st/api/v1/repos/github/gamingwithhomie--larp', kind: 'gitea', mirror: true },
 ];
 const PKG_EXE = path.join('bin', 'larp.exe');
@@ -50,8 +52,8 @@ const MSG = {
   selfBad:   ['Launcher-Update unvollständig geladen – bitte später erneut.', 'Launcher update incomplete – please try again later.'],
   selfNone:  ['Kein Launcher-Update gefunden.', 'No launcher update found.'],
   notInst:   ['LarpCity ist noch nicht installiert – unter „LarpCity installieren“ einrichten.', 'LarpCity is not installed yet – set it up under “Install LarpCity”.'],
-  offline:   ['Keine Verbindung zu GitHub und GTA HUB', 'No connection to GitHub or GTA HUB'],
-  viaMirror: ['GitHub nicht erreichbar – Liste von der GTA-HUB-Kopie', 'GitHub not reachable – list from the GTA HUB copy'],
+  offline:   ['Keine Verbindung zu git.larpcity.xyz, GitHub und GTA HUB', 'No connection to git.larpcity.xyz, GitHub or GTA HUB'],
+  viaMirror: ['git.larpcity.xyz nicht erreichbar – Liste von {h}', 'git.larpcity.xyz not reachable – list from {h}'],
   borderless:['Randloses Vollbild: das Spielfenster wird über den ganzen Bildschirm gelegt', 'Borderless fullscreen: the game window is laid over the whole screen'],
   gameDir:   ['Spielordner eingetragen: {d}', 'Game folder set: {d}'],
   nv:        ['NVIDIA: Shader-Heap im Treiber setzen (larp.exe nv-profile, einmal – Windows fragt nach Admin-Rechten) …', 'NVIDIA: setting the shader heap in the driver (larp.exe nv-profile, once – Windows asks for admin rights) …'],
@@ -165,7 +167,7 @@ ipcMain.handle('img:load', (_e, p) => {
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
 ipcMain.on('sys:logs', (_e, dir) => { const d = path.join(cur(dir), 'logs'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
-ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/(github\.com|git\.gtahub\.st)\//.test(url)) shell.openExternal(url); });
+ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/(git\.larpcity\.xyz|github\.com|git\.gtahub\.st)\//.test(url)) shell.openExternal(url); });
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
   const r = kind === 'file'
     ? await dialog.showOpenDialog(win, { defaultPath: current, filters: [{ name: 'GTA VI', extensions: ['exe'] }], properties: ['openFile'] })
@@ -370,7 +372,7 @@ ipcMain.handle('self:install', async () => {
 });
 ipcMain.handle('self:page', () => { if (SELF_REPO) shell.openExternal(`https://github.com/${SELF_REPO}/releases/latest`); });
 
-// ------------------------------------------------------------ Releases (GitHub, sonst GTA HUB)
+// ------------------------------------------------------------ Releases (git.larpcity.xyz, sonst GitHub, sonst GTA HUB)
 const UA = { 'User-Agent': 'LQID-VI-Launcher', Accept: 'application/json' };
 const wantPre = () => readCfg().pkgPre === 'on';
 // Nur die NVIDIA-Windows-Releases: keine AMD- und Linux-Ausgaben, keine zurückgezogenen; Vorab-/Testversionen nur auf
@@ -382,10 +384,12 @@ function pickReleases(list, src) {
   return list.filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen/i.test(x.name || '') && !/-(amd|linux|arc)\b/i.test(x.tag_name || '')).map((x) => {
     const a = (x.assets || []).find((f) => /-windows-FULL\.zip$/i.test(f.name) && !/amd|linux|arc/i.test(f.name) && f.size > 0);
     if (!a) return null;
-    // SHA-256: GitHub nennt sie am Anhang; sonst die Tabelle der Release-Notiz („| `datei.zip` | … | `SHA` |“).
+    // SHA-256: GitHub nennt sie am Anhang; sonst die Release-Notiz (Tabelle „| `datei.zip` | … | `SHA` |“ oder Zeile
+    // „datei.zip   SHA“), sonst SHA256SUMS.txt beim Download.
     const row = (x.body || '').split(/\r?\n/).find((l) => l.includes(a.name) && /[0-9a-f]{64}/i.test(l));
     const sha = (a.digest || '').replace(/^sha256:/i, '') || (row ? row.match(/[0-9a-f]{64}/i)[0] : '');
-    return { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha, host: src.host, notes: String(x.body || '').slice(0, 6000) };
+    const sums = (x.assets || []).find((f) => /^sha256(sums)?\.txt$/i.test(f.name));
+    return { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha, sums: sums && sums.browser_download_url, file: a.name, host: src.host, notes: String(x.body || '').slice(0, 6000) };
   }).filter(Boolean).sort((p, q) => new Date(q.date) - new Date(p.date));
 }
 async function releasesFrom(src) {
@@ -448,10 +452,17 @@ async function install(dir, ch, local) {
     buf = fs.readFileSync(local);
   } else {
     const { list, src } = await releases();
-    if (src.mirror) send(ch, `! ${M('viaMirror')}`);
+    if (src.mirror) send(ch, `! ${M('viaMirror', { h: src.host })}`);
     rel = list[0];
     if (!rel) { send(ch, `✗ ${M('noRel')}`); return false; }
     send(ch, `▸ ${M('dl', { tag: rel.tag, mb: (rel.size / 1048576).toFixed(1), host: rel.host })}`);
+    if (!rel.sha && rel.sums) {
+      try {
+        const t = await (await fetch(rel.sums, { headers: { 'User-Agent': 'LQID-VI-Launcher' }, signal: AbortSignal.timeout(20000) })).text();
+        const l = t.split(/\r?\n/).find((x) => x.includes(rel.file) && /[0-9a-f]{64}/i.test(x));
+        if (l) rel.sha = l.match(/[0-9a-f]{64}/i)[0];
+      } catch { /* dann ungeprüft */ }
+    }
     const r = await fetch(rel.url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
     if (!r.ok) throw new Error(`Download ${r.status}`);
     buf = Buffer.from(await r.arrayBuffer());

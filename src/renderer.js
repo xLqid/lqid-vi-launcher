@@ -195,12 +195,12 @@ function renderTitleStatus() {
   else pill('ok', t('tb.current'));
 }
 
-// ------------------------------------------------------------ Quelle (GitHub, sonst GTA HUB)
+// ------------------------------------------------------------ Quelle (git.larpcity.xyz, sonst GitHub / GTA HUB)
 function renderSrc() {
   const s = upd?.source;
   const st = !upd ? '' : upd.ok ? `  <span class="ok">${esc(t('proj.conn'))}</span>` : `  <span class="bad">${esc(t('proj.noConn'))}</span>`;
-  const web = s?.web || 'https://github.com/larpcity/larp';
-  const host = s?.host || 'GitHub';
+  const web = s?.web || 'https://git.larpcity.xyz/larpcity/larp';
+  const host = s?.host || 'git.larpcity.xyz';
   const repo = s ? (s.mirror ? `${s.id} ${t('proj.copy')}` : s.id) : 'larpcity/larp';
   $('#projSrcV').innerHTML = `<b>${esc(host)}</b> · ${esc(repo)}${st}`;
   $('#projSrc').title = web;
