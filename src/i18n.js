@@ -55,7 +55,7 @@ const I18N = {
     'set.resetQ': 'Reset all start settings to defaults?', 'set.resetDone': 'Reset to defaults.', 'set.saved': 'Saved – applies from the next start.',
     'set.pkgAuto': 'Automatic updates', 'set.pkgAutoH': 'Install new LarpCity versions without asking while the game is not running (saves, shader cache and settings stay).',
     'set.pkgPre': 'Pre-releases too', 'set.pkgPreH': 'Take release candidates and test builds (marked pre-release) – newer, but not released yet.',
-    'upd.title': 'Updates', 'upd.sub': 'LarpCity is checked for new versions at start and every 30 minutes – on git.larpcity.xyz, the project's own server (else GitHub or the GTA HUB copy).',
+    'upd.title': 'Updates', 'upd.sub': 'LarpCity is checked for new versions at start and every 30 minutes – on git.larpcity.xyz, the project’s own server (else GitHub or the GTA HUB copy).',
     'upd.installed': 'INSTALLED', 'upd.check': 'Check now', 'upd.install': 'Install update', 'upd.rollback': 'Previous version', 'upd.changes': 'New versions', 'upd.log': 'Log',
     'upd.noLog': 'No update run yet.', 'upd.none': 'No new version – you have the latest.',
     'upd.checking': 'checking …', 'upd.current': 'Up to date', 'upd.n': '{n} new version', 'upd.nn': '{n} new versions',
