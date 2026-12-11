@@ -1,8 +1,8 @@
 {
   "name": "lqid-vi-launcher",
   "productName": "LQID VI Launcher",
-  "version": "1.13.2",
-  "description": "Launcher for LarpCity (GTA VI on PC): play, settings, updates, install",
+  "version": "1.14.0",
+  "description": "Launcher for LarpCity and VODKA (GTA VI on PC): play, settings, updates, install",
   "author": "Lqid",
   "main": "src/main.js",
   "scripts": {

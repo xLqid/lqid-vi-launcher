@@ -1,3 +1,16 @@
+## LQID VI Launcher 1.14.0
+
+- **New: VODKA as a second project.** Switch between **LarpCity** and **VODKA** in the sidebar. Each has its own folder, settings, updates, previous version and installer. A dot on a project shows an update waiting there.
+- **VODKA updates come through the launcher**, like LarpCity: from GitHub (skuza-oss/vodka, GTA HUB mirror as fallback), asked first with the changes shown, SHA-256 checked, the old version kept for one-click going back.
+- **Install VODKA**: downloads the package and its runtimes (D3D12 Agility SDK, DLSS, Ray Reconstruction, Streamline, FSR, SDL3, all pinned and verified by VODKA's own script), sets the NVIDIA driver profile and takes over your LarpCity saves if VODKA has none yet. LarpCity's saves stay untouched.
+- **VODKA settings**: console profile, resolution, ultrawide, performance panel, intro; frame rate, DLSS/FSR mode, frame generation up to 4×, Reflex and Ray Reconstruction go straight into VODKA's settings.ini (the same as F10 in game).
+- VODKA can use the game folder LarpCity already knows, so nothing new to pick.
+- LarpCity works as before; your settings, paths, banner and a skipped update carry over.
+
+### Deutsch
+
+**Neu: VODKA als zweites Projekt.** Links zwischen **LarpCity** und **VODKA** umschalten, jedes mit eigenem Ordner, eigenen Einstellungen, Updates, vorheriger Version und Installation. Die Updates für VODKA holt der Launcher selbst wie bei LarpCity: er fragt vorher, zeigt die Änderungen, prüft SHA-256 und behält die alte Version. „VODKA installieren“ lädt auch die Laufzeitdateien (D3D12, DLSS, Streamline, FSR, SDL3), setzt das NVIDIA-Treiberprofil und übernimmt deine LarpCity-Spielstände, falls VODKA noch keine hat. LarpCity läuft wie bisher, deine Einstellungen, Pfade und dein Banner bleiben.
+
 ## LQID VI Launcher 1.13.2
 
 - **Fixed:** in 1.13.1 the window stayed half empty – no settings, no banner, no texts. A typo in the English texts stopped the whole page script. Everything shows again; your settings and banner were never lost.

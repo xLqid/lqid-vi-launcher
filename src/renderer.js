@@ -1,4 +1,4 @@
-// LQID VI Launcher – Oberfläche (LarpCity)
+// LQID VI Launcher – Oberfläche (LarpCity und VODKA, umschaltbar)
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -6,8 +6,15 @@ const OPTIONS = {
   pkgAuto: [['off', '@opt.off'], ['on', '@opt.on']],
   pkgPre: [['off', '@opt.off'], ['on', '@opt.on']],
 };
-const DEF_DIR = 'C:\\Dev\\larp';
-const pdir = () => cfg.larpDir || DEF_DIR;
+// Die beiden Projekte. PROJECT (i18n.js) ist das gewählte; jedes hat seinen eigenen Ordner, eigene Einstellungen, Quelle,
+// Updates und Installation. Das Spiel (game_scarlett_master.exe) ist dasselbe.
+const PROJ = {
+  larp: { name: 'LarpCity', dirKey: 'larpDir', def: 'C:\\Dev\\larp', kicker: 'LarpCity · NVIDIA', host: 'git.larpcity.xyz', repo: 'larpcity/larp', web: 'https://git.larpcity.xyz/larpcity/larp', steps: ['pkg', 'setup'] },
+  vodka: { name: 'VODKA', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', kicker: 'VODKA · NVIDIA RTX', host: 'GitHub', repo: 'skuza-oss/vodka', web: 'https://github.com/skuza-oss/vodka', steps: ['pkg', 'rt', 'setup'] },
+};
+const P = () => PROJ[PROJECT] || PROJ.larp;
+const dirOf = (p) => cfg[PROJ[p].dirKey] || PROJ[p].def;
+const pdir = () => dirOf(PROJECT);
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
 const LOC = () => (LANG === 'en' ? 'en-GB' : 'de-DE');
 
@@ -128,6 +135,18 @@ function syncSettings() {
     row.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.val === v));
   });
   // Startseite
+  if (PROJECT === 'vodka') {
+    const std = (v, txt) => (v === 'default' ? t('tile.inGame') : txt);
+    const res = mv('VODKA_RES'), up = mv('upscaler'), fg = mv('frame_generation'), fps = mv('frame_rate');
+    $('#tProfile').textContent = optLabel('VODKA_CONSOLE', mv('VODKA_CONSOLE'));
+    $('#tRes').textContent = mv('VODKA_UW') === '1' ? 'Ultrawide' : res === 'default' ? (mv('VODKA_CONSOLE') === 'series-x' ? '3840×2160' : '1920×1080') : res.replace('x', '×');
+    $('#tDlss').textContent = std(up, up === 'off' ? t('opt.off') : `${optLabel('upscaler', up)} ${mv('upscaler_mode') === 'default' ? '' : optLabel('upscaler_mode', mv('upscaler_mode'))}`.trim());
+    $('#tFg').textContent = std(fg, optLabel('frame_generation', fg));
+    $('#tFgType').textContent = 'NVIDIA DLSS';
+    $('#tFps').textContent = fps === 'default' ? t('tile.inGame') : `${fps} FPS`;
+    $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, fps === 'default' ? '' : `${fps} FPS`, t('tile.hintV')].filter(Boolean).join('  ·  ');
+    return;
+  }
   $('#tProfile').textContent = optLabel('LARP_CONSOLE', mv('LARP_CONSOLE'));
   $('#tRes').textContent = mv('LARP_KBDRIVE') === '1' ? t('tile.kbd') : t('tile.noKbd');
   $('#tDlss').textContent = t('tile.inGame');
@@ -139,20 +158,20 @@ function syncSettings() {
 async function setMenu(v, value) {
   menu[v] = value;
   syncSettings();
-  await window.vi.menu.write(pdir(), { [v]: value });
+  await window.vi.menu.write(PROJECT, pdir(), { [v]: value });
   toast(t('set.saved'), 'ok');
 }
-async function loadMenu() { menu = await window.vi.menu.read(pdir()); syncSettings(); }
+async function loadMenu() { const p = PROJECT; const m = await window.vi.menu.read(p, pdir()); if (p === PROJECT) { menu = m; syncSettings(); } }
 $('#btnReset').onclick = async () => {
   if (!confirm(t('set.resetQ'))) return;
-  await window.vi.menu.reset(pdir()); await loadMenu(); toast(t('set.resetDone'), 'ok');
+  await window.vi.menu.reset(PROJECT, pdir()); await loadMenu(); toast(t('set.resetDone'), 'ok');
 };
 
 // ------------------------------------------------------------ Pfade & Banner
 function bindPaths() {
   $('#inLarp').value = pdir(); $('#inGame').value = cfg.gameExe || '';
-  $('#inLarp').onchange = (e) => { cfg.larpDir = e.target.value.trim(); save(); $('#inDir').value = pdir(); refreshSystem(); loadMenu(); checkUpdates(true); checkInst(); };
-  $('#inGame').onchange = (e) => { cfg.gameExe = e.target.value.trim(); save(); refreshSystem(); };
+  $('#inLarp').onchange = (e) => { cfg[P().dirKey] = e.target.value.trim(); save(); $('#inDir').value = pdir(); refreshSystem(); loadMenu(); checkUpdates(true); checkInst(); };
+  $('#inGame').onchange = (e) => { cfg.gameExe = e.target.value.trim(); save(); refreshSystem(); checkInst(); };
   $('#inBanner').value = cfg.banner || '';
   $('#inBanner').onchange = async (e) => {
     const src = e.target.value.trim();
@@ -176,13 +195,14 @@ async function applyBanner() {
 
 // ------------------------------------------------------------ Systemstatus
 async function refreshSystem() {
-  const [hags, chk] = await Promise.all([window.vi.sys.hags(), window.vi.sys.check(cfg)]);
+  const [hags, chk] = await Promise.all([window.vi.sys.hags(), window.vi.sys.check({ ...cfg, project: PROJECT })]);
   const set = (id, ok) => { const r = $(id); r.classList.toggle('ok', ok); r.classList.toggle('bad', !ok); };
   set('#stHags', hags); set('#stDlss', chk.dlssFiles); set('#stBuilt', chk.installed); set('#stGame', chk.game || chk.installed);
   return { hags, ...chk };
 }
 const latestKey = () => (upd?.ok && upd.behind > 0 ? upd.log[0]?.hash : null);
-const isSkipped = () => !!(latestKey() && cfg.skippedUpd === latestKey());
+const skipKey = () => `skip_${PROJECT}`;
+const isSkipped = () => !!(latestKey() && cfg[skipKey()] === latestKey());
 function renderTitleStatus() {
   const box = $('#tbStatus'); box.innerHTML = '';
   const pill = (cls, text, onclick) => { const p = document.createElement('div'); p.className = `pill ${cls}`; p.innerHTML = `<i></i>${esc(text)}`; if (onclick) p.onclick = onclick; box.appendChild(p); };
@@ -195,13 +215,13 @@ function renderTitleStatus() {
   else pill('ok', t('tb.current'));
 }
 
-// ------------------------------------------------------------ Quelle (git.larpcity.xyz, sonst GitHub / GTA HUB)
+// ------------------------------------------------------------ Quelle (LarpCity: git.larpcity.xyz, VODKA: GitHub; sonst Kopien)
 function renderSrc() {
   const s = upd?.source;
   const st = !upd ? '' : upd.ok ? `  <span class="ok">${esc(t('proj.conn'))}</span>` : `  <span class="bad">${esc(t('proj.noConn'))}</span>`;
-  const web = s?.web || 'https://git.larpcity.xyz/larpcity/larp';
-  const host = s?.host || 'git.larpcity.xyz';
-  const repo = s ? (s.mirror ? `${s.id} ${t('proj.copy')}` : s.id) : 'larpcity/larp';
+  const web = s?.web || P().web;
+  const host = s?.host || P().host;
+  const repo = s ? (s.mirror ? `${s.id} ${t('proj.copy')}` : s.id) : P().repo;
   $('#projSrcV').innerHTML = `<b>${esc(host)}</b> · ${esc(repo)}${st}`;
   $('#projSrc').title = web;
   $('#projSrc').onclick = () => window.vi.upd.open(web);
@@ -249,8 +269,12 @@ async function checkUpdates(manual = false) {
   $('#btnCheck').disabled = true;
   $('#verState').innerHTML = `<span class="pill">${t('upd.checking')}</span>`;
   upd = null; renderTitleStatus();
-  upd = await window.vi.upd.check(pdir());
+  const p = PROJECT;
+  const r = await window.vi.upd.check(p, pdir());
+  if (p !== PROJECT) return;                     // inzwischen umgeschaltet: das neue Projekt prüft selbst
+  upd = r;
   $('#btnCheck').disabled = false;
+  markProj(p, upd);
   renderSrc(); renderUpdates(); renderHistory();
   if (upd.ok && upd.source?.mirror && manual) toast(t('src.mirrorUsed'), 'err');
   // „Updates automatisch“ (nur wenn eingeschaltet): neue Versionen ohne Nachfrage holen, solange das Spiel nicht läuft.
@@ -301,7 +325,7 @@ function openDialog() {
   $('#modal').classList.remove('hidden');
 }
 $('#dlgLater').onclick = () => $('#modal').classList.add('hidden');
-$('#dlgSkip').onclick = () => { cfg.skippedUpd = latestKey(); save(); $('#modal').classList.add('hidden'); renderUpdates(); };
+$('#dlgSkip').onclick = () => { cfg[skipKey()] = latestKey(); save(); $('#modal').classList.add('hidden'); renderUpdates(); markProj(PROJECT, upd); };
 $('#dlgInstall').onclick = () => { $('#modal').classList.add('hidden'); installUpdate(); };
 $('#updBannerBtn').onclick = () => go('upd');
 $('#btnCheck').onclick = () => checkUpdates(true);
@@ -310,7 +334,7 @@ $('#btnUpdate').onclick = () => installUpdate();
 async function busy(fn) {
   go('upd');
   updating = true; renderTitleStatus();
-  $('#btnUpdate').disabled = true; $('#btnCheck').disabled = true; $('#btnPlay').disabled = true; $('#btnRollback').disabled = true;
+  $('#btnUpdate').disabled = true; $('#btnCheck').disabled = true; $('#btnPlay').disabled = true; $('#btnRollback').disabled = true; lockProj(true);
   $('#updPhase').textContent = t('upd.running');
   const log = $('#updLog'); log.dataset.fresh = '1';
   const r = await fn();
@@ -318,21 +342,23 @@ async function busy(fn) {
   $('#updPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');
-  $('#btnPlay').disabled = false; $('#btnCheck').disabled = false;
+  $('#btnPlay').disabled = false; $('#btnCheck').disabled = false; lockProj(false);
   await refreshSystem();
   return r;
 }
 async function installUpdate() {
   if (!upd?.ok || upd.behind === 0 || updating) return;
   if (running) return toast(t('msg.closeGame'), 'err');
-  await busy(() => window.vi.upd.run(pdir()));
+  await busy(() => window.vi.upd.run(PROJECT, pdir()));
   checkUpdates();
 }
 
 // Vorherige Version (liegt in <Ordner>\previous)
 let prevVersion = null;
 async function renderHistory() {
-  const list = await window.vi.upd.history(pdir());
+  const p = PROJECT;
+  const list = await window.vi.upd.history(p, pdir());
+  if (p !== PROJECT) return;
   prevVersion = list[0] || null;
   const btn = $('#btnRollback');
   btn.disabled = !prevVersion || updating;
@@ -345,8 +371,8 @@ $('#btnRollback').onclick = async () => {
   const ok = await ask({ kicker: t('hist.askKicker'), title: t('hist.askTitle', { h: v.hash }), text: t('hist.askText'), list: [], yes: t('hist.yes', { h: v.hash }), no: t('src.no') });
   if (!ok) return;
   const skip = latestKey() || upd?.hash;
-  const r = await busy(() => window.vi.upd.rollback(pdir()));
-  if (r.ok && skip) { cfg.skippedUpd = skip; save(); }
+  const r = await busy(() => window.vi.upd.rollback(PROJECT, pdir()));
+  if (r.ok && skip) { cfg[skipKey()] = skip; save(); }
   checkUpdates();
 };
 window.vi.on('upd:log', (l) => appendLog($('#updLog'), l));
@@ -355,6 +381,7 @@ window.vi.on('upd:log', (l) => appendLog($('#updLog'), l));
 function setRunning(on) {
   running = on;
   document.body.classList.toggle('running', on);
+  lockProj(on);
   $('#playLabel').textContent = on ? t('play.stop') : t('play.play');
   $('#btnPlay svg').innerHTML = on ? '<rect x="7" y="7" width="10" height="10" rx="1.5"/>' : '<path d="M8 5.5v13l10.5-6.5z"/>';
   renderTitleStatus();
@@ -363,7 +390,7 @@ $('#btnPlay').onclick = async () => {
   if (running) { await window.vi.game.stop(); return; }
   await refreshSystem();
   const log = $('#gameLog'); log.dataset.fresh = '1';
-  const r = await window.vi.game.play(cfg);
+  const r = await window.vi.game.play({ ...cfg, project: PROJECT });
   if (!r.ok) return toast(r.msg, 'err');
   appendLog(log, t('msg.starting'));
   setRunning(true);
@@ -375,16 +402,15 @@ window.vi.on('game:exit', (code) => {
   appendLog($('#gameLog'), code === 0 || code === null ? t('msg.ended') : t('msg.endedCode', { c: code }));
   if (upd?.ok && upd.behind > 0) { if (cfg.pkgAuto === 'on' && !isSkipped()) installUpdate(); else openDialog(); }
 });
-$('#btnLogs').onclick = () => window.vi.sys.logs(pdir());
+$('#btnLogs').onclick = () => window.vi.sys.logs(PROJECT, pdir());
 $('#btnGraphics').onclick = () => window.vi.sys.graphics();
 
-// ------------------------------------------------------------ LarpCity installieren
-const ISTEPS = ['pkg', 'setup'];
-const istate = {};
+// ------------------------------------------------------------ Projekt installieren (LarpCity: Paket, Einrichten; VODKA: dazu Laufzeitdateien)
+let istate = {};
 function renderInst() {
   const ul = $('#isteps'); if (!ul) return; ul.innerHTML = '';
   let open = 0;
-  ISTEPS.forEach((id, n) => {
+  P().steps.forEach((id, n) => {
     const s = istate[id] || 'auto';
     if (s === 'missing' || s === 'err') open++;
     const li = document.createElement('li'); li.className = s;
@@ -397,8 +423,11 @@ function renderInst() {
   $('#btnInstall').textContent = istate.pkg === 'ok' ? t('inst.btnRe') : t('inst.btn');
 }
 async function checkInst() {
-  const s = await window.vi.inst.check($('#inDir').value.trim() || pdir());
-  istate.pkg = s.pkg ? 'ok' : 'missing'; istate.setup = s.setup ? 'ok' : 'missing';
+  const p = PROJECT;
+  const s = await window.vi.inst.check(p, $('#inDir').value.trim() || pdir(), cfg);
+  if (p !== PROJECT || installing) return;
+  istate = {};
+  for (const id of P().steps) istate[id] = s[id] ? 'ok' : 'missing';
   renderInst();
 }
 $('#btnInstCheck').onclick = checkInst;
@@ -407,24 +436,62 @@ async function instRun(fn) {
   if (installing || updating) return;
   if (running) return toast(t('msg.closeGame'), 'err');
   const dir = $('#inDir').value.trim() || pdir();
-  installing = true; updating = true; renderTitleStatus();
+  installing = true; updating = true; renderTitleStatus(); lockProj(true);
   $('#btnInstall').disabled = true; $('#btnInstCheck').disabled = true; $('#btnInstZip').disabled = true; $('#btnPlay').disabled = true;
   $('#instPhase').textContent = t('upd.running');
   const log = $('#instLog'); log.dataset.fresh = '1';
   const r = await fn(dir);
-  installing = false; updating = false;
+  installing = false; updating = false; lockProj(false);
   $('#btnInstall').disabled = false; $('#btnInstCheck').disabled = false; $('#btnInstZip').disabled = false; $('#btnPlay').disabled = false;
   if (r.cancel) { $('#instPhase').textContent = ''; renderTitleStatus(); return; }
   $('#instPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');
-  if (r.ok) { cfg.larpDir = dir; save(); $('#inLarp').value = dir; await loadMenu(); checkUpdates(); }
+  if (r.ok) { cfg[P().dirKey] = dir; save(); $('#inLarp').value = dir; await loadMenu(); checkUpdates(); }
   await refreshSystem(); checkInst(); renderTitleStatus();
 }
-$('#btnInstall').onclick = () => instRun((dir) => { appendLog($('#instLog'), `▸ ${t('inst.uac')}`); return window.vi.inst.run(dir, cfg.gameExe); });
-$('#btnInstZip').onclick = () => instRun((dir) => window.vi.inst.zip(dir));
+$('#btnInstall').onclick = () => instRun((dir) => { appendLog($('#instLog'), `▸ ${t('inst.uac')}`); return window.vi.inst.run(PROJECT, dir, cfg); });
+$('#btnInstZip').onclick = () => instRun((dir) => window.vi.inst.zip(PROJECT, dir));
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
 window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst(); });
+
+// ------------------------------------------------------------ Projekt-Umschalter (LarpCity / VODKA)
+// Gesperrt, solange gespielt, aktualisiert oder installiert wird. Ein Punkt am Knopf: dort wartet ein Update.
+function lockProj(on) { $$('#projSeg button').forEach((b) => (b.disabled = on && b.dataset.proj !== PROJECT)); }
+function markProj(p, r) {
+  const b = $(`#projSeg button[data-proj="${p}"]`);
+  if (b) b.classList.toggle('has-upd', !!(r?.ok && r.behind > 0 && cfg[`skip_${p}`] !== r.log[0]?.hash));
+}
+function applyProject() {
+  for (const p of Object.keys(PROJ)) document.body.classList.toggle(`p-${p}`, p === PROJECT);
+  $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
+  $('#heroKicker').textContent = P().kicker;
+  document.title = `LQID VI Launcher · ${P().name}`;
+  applyI18n();
+  $('#inLarp').value = pdir(); $('#inDir').value = pdir();
+  istate = {}; renderInst();
+  renderSettings();
+}
+async function setProject(p) {
+  if (!PROJ[p] || p === PROJECT) return;
+  if (running || updating || installing) return toast(t('msg.closeGame'), 'err');
+  PROJECT = p; cfg.project = p; save();
+  upd = null; askedFor = null; prevVersion = null; menu = {};
+  $('#updLog').dataset.fresh = '1'; $('#updLog').innerHTML = `<span class="muted" data-i18n="upd.noLog">${esc(t('upd.noLog'))}</span>`;
+  $('#gameLog').dataset.fresh = '1'; $('#gameLog').innerHTML = `<span class="muted" data-i18n="console.ready">${esc(t('console.ready'))}</span>`;
+  applyProject(); renderSrc(); renderTitleStatus();
+  await loadMenu(); checkInst(); refreshSystem();
+  checkUpdates();
+}
+$$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));
+// Das andere Projekt im Hintergrund prüfen (nur wenn installiert), damit sein Knopf ein Update anzeigt.
+async function checkOther() {
+  for (const p of Object.keys(PROJ)) {
+    if (p === PROJECT) continue;
+    const r = await window.vi.upd.check(p, dirOf(p));
+    if (p !== PROJECT) markProj(p, r);
+  }
+}
 
 // ------------------------------------------------------------ Launcher-Update
 let selfInfo = null, selfAsked = null;
@@ -455,20 +522,25 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
 (async () => {
   cfg = await window.vi.cfg.load();
   // Aufräumen: Einträge der früheren Projekte (Darner, CNF, GIMZZY) braucht der Launcher nicht mehr.
-  const old = ['project', 'victoryDir', 'victoryOld', 'cnfDir', 'gimzzyDir', 'darnerUrl', 'darnerMig', 'mnkMig', 'sources', 'sourcesAt', 'sourcesApi', 'sourcesGone', 'scanV', 'updSource', 'trustedFork', 'preloadMode', 'lastPreload', 'preloadDismissed', 'shaderTotal', 'savesAuto'];
+  const old = ['victoryDir', 'victoryOld', 'cnfDir', 'gimzzyDir', 'darnerUrl', 'darnerMig', 'mnkMig', 'sources', 'sourcesAt', 'sourcesApi', 'sourcesGone', 'scanV', 'updSource', 'trustedFork', 'preloadMode', 'lastPreload', 'preloadDismissed', 'shaderTotal', 'savesAuto'];
   if (old.some((k) => k in cfg)) { for (const k of old) delete cfg[k]; save(); }
+  // Ab 1.14.0 zwei Projekte: übersprungene Updates je Projekt; ein Rest „project“ aus alten Versionen gilt nicht.
+  if ('skippedUpd' in cfg) { cfg.skip_larp = cfg.skippedUpd; delete cfg.skippedUpd; save(); }
+  if (!PROJ[cfg.project]) { cfg.project = 'larp'; save(); }
+  PROJECT = cfg.project;
   // Ab 1.13.1 fragt der Launcher wieder vor jedem Update (mit den Änderungen); automatisch nur, wenn man es einschaltet.
   if (!cfg.askMig) { cfg.pkgAuto = 'off'; cfg.askMig = 1; save(); }
   if (!cfg.pkgPre) { cfg.pkgPre = 'off'; save(); }
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
-  bindPaths(); applyBanner(); renderSrc();
-  $('#inDir').value = pdir(); checkInst();
+  bindPaths(); applyProject(); applyBanner(); renderSrc();
+  checkInst();
   await loadMenu();
   renderTitleStatus();
   await refreshSystem();
   setTimeout(() => checkUpdates(), 800);
-  setInterval(() => checkUpdates(), 30 * 60 * 1000);
+  setTimeout(() => checkOther(), 5000);
+  setInterval(() => { checkUpdates(); checkOther(); }, 30 * 60 * 1000);
   setTimeout(() => checkSelf(), 2500);
   setInterval(() => checkSelf(), 6 * 3600e3);
   window.addEventListener('focus', () => { refreshSystem(); loadMenu(); });

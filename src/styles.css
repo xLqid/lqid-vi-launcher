@@ -394,3 +394,9 @@ body.running .play svg { fill: none; stroke: #fff; }
 .ver-src .ps-k { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; opacity: .5; }
 .ver-src b { font-weight: 600; }
 .ver-src .ok { color: #3ee0b5; } .ver-src .bad { color: #ff8a7a; }
+
+/* Projekt-Umschalter (LarpCity / VODKA) */
+.lang.lang-only { margin-top: 0; border-top: 0; padding-top: 4px; }
+#projSeg button { font-size: 11px; letter-spacing: .5px; position: relative; }
+#projSeg button.has-upd::after { content: ''; position: absolute; top: 4px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: #ffb547; box-shadow: 0 0 6px #ffb547; }
+#projSeg button:disabled { opacity: .5; cursor: default; }
