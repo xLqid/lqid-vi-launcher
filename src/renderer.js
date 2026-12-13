@@ -1,4 +1,4 @@
-// LQID VI Launcher – Oberfläche (LarpCity und VODKA, umschaltbar)
+// LQID VI Launcher – Oberfläche (VODKA)
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -9,10 +9,9 @@ const OPTIONS = {
 // Die beiden Projekte. PROJECT (i18n.js) ist das gewählte; jedes hat seinen eigenen Ordner, eigene Einstellungen, Quelle,
 // Updates und Installation. Das Spiel (game_scarlett_master.exe) ist dasselbe.
 const PROJ = {
-  larp: { name: 'LarpCity', dirKey: 'larpDir', def: 'C:\\Dev\\larp', kicker: 'LarpCity · NVIDIA', host: 'git.larpcity.xyz', repo: 'larpcity/larp', web: 'https://git.larpcity.xyz/larpcity/larp', steps: ['pkg', 'setup'] },
   vodka: { name: 'VODKA', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', kicker: 'VODKA · NVIDIA RTX', host: 'GitHub', repo: 'skuza-oss/vodka', web: 'https://github.com/skuza-oss/vodka', steps: ['pkg', 'rt', 'setup'] },
 };
-const P = () => PROJ[PROJECT] || PROJ.larp;
+const P = () => PROJ.vodka;
 const dirOf = (p) => cfg[PROJ[p].dirKey] || PROJ[p].def;
 const pdir = () => dirOf(PROJECT);
 const tr = (l) => (l.startsWith('@') ? t(l.slice(1)) : l);
@@ -96,7 +95,7 @@ function syncControls() {
   syncSettings();
 }
 
-// ------------------------------------------------------------ Start-Einstellungen (lqid-larp-settings.txt)
+// ------------------------------------------------------------ Start-Einstellungen (lqid-vodka-settings.txt und VODKAs settings.ini)
 let menu = {};
 const mv = (v) => itemValue(findItem(v), menu);
 function renderSettings() {
@@ -135,7 +134,7 @@ function syncSettings() {
     row.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.val === v));
   });
   // Startseite
-  if (PROJECT === 'vodka') {
+  {
     const std = (v, txt) => (v === 'default' ? t('tile.inGame') : txt);
     const res = mv('VODKA_RES'), up = mv('upscaler'), fg = mv('frame_generation'), fps = mv('frame_rate');
     $('#tProfile').textContent = optLabel('VODKA_CONSOLE', mv('VODKA_CONSOLE'));
@@ -145,15 +144,7 @@ function syncSettings() {
     $('#tFgType').textContent = 'NVIDIA DLSS';
     $('#tFps').textContent = fps === 'default' ? t('tile.inGame') : `${fps} FPS`;
     $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, fps === 'default' ? '' : `${fps} FPS`, t('tile.hintV')].filter(Boolean).join('  ·  ');
-    return;
   }
-  $('#tProfile').textContent = optLabel('LARP_CONSOLE', mv('LARP_CONSOLE'));
-  $('#tRes').textContent = mv('LARP_KBDRIVE') === '1' ? t('tile.kbd') : t('tile.noKbd');
-  $('#tDlss').textContent = t('tile.inGame');
-  $('#tFg').textContent = t('tile.inGame');
-  $('#tFgType').textContent = 'DLSS / FSR';
-  $('#tFps').textContent = `${mv('LARP_FPS') || '60'} FPS`;
-  $('#heroSub').textContent = [$('#tProfile').textContent, `${mv('LARP_FPS')} FPS`, t('tile.hint')].join('  ·  ');
 }
 async function setMenu(v, value) {
   menu[v] = value;
@@ -215,7 +206,7 @@ function renderTitleStatus() {
   else pill('ok', t('tb.current'));
 }
 
-// ------------------------------------------------------------ Quelle (LarpCity: git.larpcity.xyz, VODKA: GitHub; sonst Kopien)
+// ------------------------------------------------------------ Quelle (GitHub skuza-oss/vodka, sonst die GTA-HUB-Kopie)
 function renderSrc() {
   const s = upd?.source;
   const st = !upd ? '' : upd.ok ? `  <span class="ok">${esc(t('proj.conn'))}</span>` : `  <span class="bad">${esc(t('proj.noConn'))}</span>`;
@@ -274,7 +265,6 @@ async function checkUpdates(manual = false) {
   if (p !== PROJECT) return;                     // inzwischen umgeschaltet: das neue Projekt prüft selbst
   upd = r;
   $('#btnCheck').disabled = false;
-  markProj(p, upd);
   renderSrc(); renderUpdates(); renderHistory();
   if (upd.ok && upd.source?.mirror && manual) toast(t('src.mirrorUsed'), 'err');
   // „Updates automatisch“ (nur wenn eingeschaltet): neue Versionen ohne Nachfrage holen, solange das Spiel nicht läuft.
@@ -325,7 +315,7 @@ function openDialog() {
   $('#modal').classList.remove('hidden');
 }
 $('#dlgLater').onclick = () => $('#modal').classList.add('hidden');
-$('#dlgSkip').onclick = () => { cfg[skipKey()] = latestKey(); save(); $('#modal').classList.add('hidden'); renderUpdates(); markProj(PROJECT, upd); };
+$('#dlgSkip').onclick = () => { cfg[skipKey()] = latestKey(); save(); $('#modal').classList.add('hidden'); renderUpdates(); };
 $('#dlgInstall').onclick = () => { $('#modal').classList.add('hidden'); installUpdate(); };
 $('#updBannerBtn').onclick = () => go('upd');
 $('#btnCheck').onclick = () => checkUpdates(true);
@@ -405,7 +395,7 @@ window.vi.on('game:exit', (code) => {
 $('#btnLogs').onclick = () => window.vi.sys.logs(PROJECT, pdir());
 $('#btnGraphics').onclick = () => window.vi.sys.graphics();
 
-// ------------------------------------------------------------ Projekt installieren (LarpCity: Paket, Einrichten; VODKA: dazu Laufzeitdateien)
+// ------------------------------------------------------------ VODKA installieren (Paket, Laufzeitdateien, Einrichten)
 let istate = {};
 function renderInst() {
   const ul = $('#isteps'); if (!ul) return; ul.innerHTML = '';
@@ -455,42 +445,16 @@ $('#btnInstZip').onclick = () => instRun((dir) => window.vi.inst.zip(PROJECT, di
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
 window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst(); });
 
-// ------------------------------------------------------------ Projekt-Umschalter (LarpCity / VODKA)
-// Gesperrt, solange gespielt, aktualisiert oder installiert wird. Ein Punkt am Knopf: dort wartet ein Update.
-function lockProj(on) { $$('#projSeg button').forEach((b) => (b.disabled = on && b.dataset.proj !== PROJECT)); }
-function markProj(p, r) {
-  const b = $(`#projSeg button[data-proj="${p}"]`);
-  if (b) b.classList.toggle('has-upd', !!(r?.ok && r.behind > 0 && cfg[`skip_${p}`] !== r.log[0]?.hash));
-}
+// ------------------------------------------------------------ Projekt (nur noch VODKA; bis 1.14 auch LarpCity)
+function lockProj() { /* kein Umschalter mehr */ }
 function applyProject() {
-  for (const p of Object.keys(PROJ)) document.body.classList.toggle(`p-${p}`, p === PROJECT);
-  $$('#projSeg button').forEach((b) => b.classList.toggle('on', b.dataset.proj === PROJECT));
+  document.body.classList.add('p-vodka');
   $('#heroKicker').textContent = P().kicker;
   document.title = `LQID VI Launcher · ${P().name}`;
   applyI18n();
   $('#inLarp').value = pdir(); $('#inDir').value = pdir();
   istate = {}; renderInst();
   renderSettings();
-}
-async function setProject(p) {
-  if (!PROJ[p] || p === PROJECT) return;
-  if (running || updating || installing) return toast(t('msg.closeGame'), 'err');
-  PROJECT = p; cfg.project = p; save();
-  upd = null; askedFor = null; prevVersion = null; menu = {};
-  $('#updLog').dataset.fresh = '1'; $('#updLog').innerHTML = `<span class="muted" data-i18n="upd.noLog">${esc(t('upd.noLog'))}</span>`;
-  $('#gameLog').dataset.fresh = '1'; $('#gameLog').innerHTML = `<span class="muted" data-i18n="console.ready">${esc(t('console.ready'))}</span>`;
-  applyProject(); renderSrc(); renderTitleStatus();
-  await loadMenu(); checkInst(); refreshSystem();
-  checkUpdates();
-}
-$$('#projSeg button').forEach((b) => (b.onclick = () => setProject(b.dataset.proj)));
-// Das andere Projekt im Hintergrund prüfen (nur wenn installiert), damit sein Knopf ein Update anzeigt.
-async function checkOther() {
-  for (const p of Object.keys(PROJ)) {
-    if (p === PROJECT) continue;
-    const r = await window.vi.upd.check(p, dirOf(p));
-    if (p !== PROJECT) markProj(p, r);
-  }
 }
 
 // ------------------------------------------------------------ Launcher-Update
@@ -525,8 +489,9 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   const old = ['victoryDir', 'victoryOld', 'cnfDir', 'gimzzyDir', 'darnerUrl', 'darnerMig', 'mnkMig', 'sources', 'sourcesAt', 'sourcesApi', 'sourcesGone', 'scanV', 'updSource', 'trustedFork', 'preloadMode', 'lastPreload', 'preloadDismissed', 'shaderTotal', 'savesAuto'];
   if (old.some((k) => k in cfg)) { for (const k of old) delete cfg[k]; save(); }
   // Ab 1.14.0 zwei Projekte: übersprungene Updates je Projekt; ein Rest „project“ aus alten Versionen gilt nicht.
-  if ('skippedUpd' in cfg) { cfg.skip_larp = cfg.skippedUpd; delete cfg.skippedUpd; save(); }
-  if (!PROJ[cfg.project]) { cfg.project = 'larp'; save(); }
+  // Ab 1.15 nur noch VODKA: LarpCity-Reste aus der Konfiguration (der alte Ordner larpDir bleibt für den Umstieg).
+  for (const k of ['skippedUpd', 'skip_larp']) if (k in cfg) { delete cfg[k]; save(); }
+  if (cfg.project !== 'vodka') { cfg.project = 'vodka'; save(); }
   PROJECT = cfg.project;
   // Ab 1.13.1 fragt der Launcher wieder vor jedem Update (mit den Änderungen); automatisch nur, wenn man es einschaltet.
   if (!cfg.askMig) { cfg.pkgAuto = 'off'; cfg.askMig = 1; save(); }
@@ -539,8 +504,7 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   renderTitleStatus();
   await refreshSystem();
   setTimeout(() => checkUpdates(), 800);
-  setTimeout(() => checkOther(), 5000);
-  setInterval(() => { checkUpdates(); checkOther(); }, 30 * 60 * 1000);
+  setInterval(() => checkUpdates(), 30 * 60 * 1000);
   setTimeout(() => checkSelf(), 2500);
   setInterval(() => checkSelf(), 6 * 3600e3);
   window.addEventListener('focus', () => { refreshSystem(); loadMenu(); });

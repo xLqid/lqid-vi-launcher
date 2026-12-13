@@ -1,16 +1,15 @@
-// LQID VI Launcher – Hauptprozess. Zwei Projekte, umschaltbar:
+// LQID VI Launcher – Hauptprozess für VODKA (github.com/skuza-oss/vodka, Spiegel git.gtahub.st/skuza/vodka).
 //
-// LarpCity (git.larpcity.xyz/larpcity/larp) kommt als fertiges Paket (Ordner „Larp“: bin\larp.exe, series-x.cmd /
-// series-s.cmd, configure.cmd, options.ini, controls.ini): NVIDIA-Windows-FULL-Zip aus den Releases. Quellen: zuerst der
-// eigene Server des Projekts, sonst das alte GitHub-Repo larpcity/larp, zuletzt die Read-only-Kopie auf GTA HUB.
+// VODKA kommt als vodka-win64.zip (vodka.exe, shader-replace\, scripts\get-runtimes.ps1). Der Launcher startet
+// vodka.exe selbst (run <Spiel> --execute) mit den LARP_*-Variablen wie VODKAs eigener Launcher; Spielstände und
+// Shader-Cache liegen in <Ordner>\data und \cache. Die Laufzeitdateien (D3D12 Agility SDK, DLSS, Streamline, FSR,
+// SDL3) lädt VODKAs eigenes Skript mit festen SHA-256.
 //
-// VODKA (github.com/skuza-oss/vodka, Spiegel git.gtahub.st/skuza/vodka) kommt als vodka-win64.zip (vodka.exe,
-// shader-replace\, scripts\get-runtimes.ps1). Der Launcher startet vodka.exe selbst (run <Spiel> --execute) mit den
-// LARP_*-Variablen wie VODKAs eigener Launcher; Spielstände und Shader-Cache liegen in <Ordner>\data und \cache. Die
-// Laufzeitdateien (D3D12 Agility SDK, DLSS, Streamline, FSR, SDL3) lädt VODKAs eigenes Skript mit festen SHA-256.
+// Paket SHA-256-geprüft nach <Ordner>\current, die Vorversion bleibt in <Ordner>\previous (Zurück-Knopf); was dem
+// Nutzer gehört (Laufzeitdateien, Tastenbelegung, Mods) zieht bei jedem Update mit um.
 //
-// Beide: Paket SHA-256-geprüft nach <Ordner>\current, die Vorversion bleibt in <Ordner>\previous (Zurück-Knopf); was
-// dem Nutzer gehört (Spielstände, Cache, Laufzeitdateien, Tastenbelegung, Mods) zieht bei jedem Update mit um.
+// Bis 1.14 konnte der Launcher auch LarpCity. Ein alter LarpCity-Ordner (larpDir) dient nur noch zum Umstieg: sein
+// Spielordner (game-dir.txt) und seine Spielstände, falls VODKA noch keine hat.
 const { app, BrowserWindow, ipcMain, dialog, shell, nativeImage, screen } = require('electron');
 const { spawn, execFile } = require('child_process');
 const path = require('path');
@@ -24,21 +23,6 @@ const CFG_FILE = path.join(CFG_DIR, 'launcher.json');
 const WIN_FILE = path.join(CFG_DIR, 'window.json');
 
 const PROJ = {
-  larp: {
-    id: 'larp', name: 'LarpCity', dirKey: 'larpDir', def: 'C:\\Dev\\larp', exe: path.join('bin', 'larp.exe'), proc: 'larp.exe',
-    settings: 'lqid-larp-settings.txt',
-    sources: [
-      { id: 'larpcity/larp', host: 'git.larpcity.xyz', web: 'https://git.larpcity.xyz/larpcity/larp', api: 'https://git.larpcity.xyz/api/v1/repos/larpcity/larp', kind: 'gitea' },
-      { id: 'larpcity/larp', host: 'GitHub', web: 'https://github.com/larpcity/larp', api: 'https://api.github.com/repos/larpcity/larp', kind: 'github', mirror: true },
-      { id: 'github/gamingwithhomie--larp', host: 'GTA HUB', web: 'https://git.gtahub.st/github/gamingwithhomie--larp', api: 'https://git.gtahub.st/api/v1/repos/github/gamingwithhomie--larp', kind: 'gitea', mirror: true },
-    ],
-    keep: [['data'], ['cache'], ['game-dir.txt'], ['controls.ini'], ['user.ps1'], ['user.env'], ['mods']],
-    // Nur die NVIDIA-Windows-Releases: gefiltert nach Tag und Datei, nicht nach dem Namen („v1.3.0 - NVIDIA, AMD and
-    // Linux“ ist ein gemeinsames Release, dessen NVIDIA-Windows-Datei larp-v1.3.0-windows-FULL.zip heißt). Die
-    // UPDATE-Zip enthält keine DLSS-Dateien, darum die FULL-Zip.
-    tagOk: (tag) => !/-(amd|linux|arc)\b/i.test(tag || ''),
-    asset: (a) => /-windows-FULL\.zip$/i.test(a.name) && !/amd|linux|arc/i.test(a.name),
-  },
   vodka: {
     id: 'vodka', name: 'VODKA', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', exe: 'vodka.exe', proc: 'vodka.exe',
     settings: 'lqid-vodka-settings.txt',
@@ -54,13 +38,15 @@ const PROJ = {
     asset: (a) => a.name === 'vodka-win64.zip',
   },
 };
-const pr = (id) => PROJ[id] || PROJ.larp;
+const pr = () => PROJ.vodka;
 const cur = (dir) => path.join(dir, 'current');
 const prevDir = (dir) => path.join(dir, 'previous');
 const settingsFile = (p, dir) => path.join(dir, pr(p).settings);
 const GAME_EXE = 'game_scarlett_master.exe';
 
-const DEFAULTS = { project: 'larp', larpDir: 'C:\\Dev\\larp', vodkaDir: 'C:\\Dev\\vodka', gameExe: '' };
+const DEFAULTS = { project: 'vodka', vodkaDir: 'C:\\Dev\\vodka', gameExe: '' };
+// Alter LarpCity-Ordner (bis 1.14), nur zum Umstieg.
+const oldLarp = (cfg) => cur(cfg.larpDir || 'C:\\Dev\\larp');
 const projDir = (cfg, p) => cfg[pr(p).dirKey] || pr(p).def;
 
 let win = null;
@@ -83,9 +69,6 @@ const MSG = {
   notInst:   ['{p} ist noch nicht installiert – unter „{p} installieren“ einrichten.', '{p} is not installed yet – set it up under “Install {p}”.'],
   offline:   ['Keine Verbindung zu {h}', 'No connection to {h}'],
   viaMirror: ['{a} nicht erreichbar – Liste von {h}', '{a} not reachable – list from {h}'],
-  borderless:['Randloses Vollbild: das Spielfenster wird über den ganzen Bildschirm gelegt', 'Borderless fullscreen: the game window is laid over the whole screen'],
-  gameDir:   ['Spielordner eingetragen: {d}', 'Game folder set: {d}'],
-  nv:        ['NVIDIA: Shader-Heap im Treiber setzen (larp.exe nv-profile, einmal – Windows fragt nach Admin-Rechten) …', 'NVIDIA: setting the shader heap in the driver (larp.exe nv-profile, once – Windows asks for admin rights) …'],
   nvV:       ['NVIDIA: Shader-Profil im Treiber für vodka.exe (vodka.exe nvprofile – Windows fragt eventuell nach Admin-Rechten) …', 'NVIDIA: driver shader profile for vodka.exe (vodka.exe nvprofile – Windows may ask for admin rights) …'],
   nvFail:    ['Treiber-Einstellung nicht gesetzt (abgelehnt?) – später erneut über „Prüfen & reparieren“.', 'Driver setting not set (declined?) – retry later via “Check & repair”.'],
   local:     ['{p} aus eigener Datei installieren: {f}', 'Installing {p} from your own file: {f}'],
@@ -179,16 +162,15 @@ ipcMain.handle('sys:hags', async () => {
   return /HwSchMode\s+REG_DWORD\s+0x2\b/i.test(r.out);
 });
 ipcMain.handle('sys:check', (_e, cfg) => {
-  const p = pr(cfg.project), c = cur(projDir(cfg, p.id));
-  const dlssFiles = p.id === 'vodka' ? fs.existsSync(path.join(c, 'dlss', 'nvngx_dlss.dll'))
-    : fs.existsSync(path.join(c, 'bin', 'dlss')) || fs.existsSync(path.join(c, 'bin', 'fsr'));
+  const p = pr(), c = cur(projDir(cfg, p.id));
+  const dlssFiles = fs.existsSync(path.join(c, 'dlss', 'nvngx_dlss.dll'));
   return { installed: fs.existsSync(path.join(c, p.exe)), game: !!gameDir(cfg), dlssFiles };
 });
-// Der Spielordner (mit game_scarlett_master.exe): aus „Pfade“, sonst der, den LarpCity kennt (game-dir.txt).
+// Der Spielordner (mit game_scarlett_master.exe): aus „Pfade“, sonst der aus einem alten LarpCity-Ordner (game-dir.txt).
 function gameDir(cfg) {
   if (cfg.gameExe && fs.existsSync(cfg.gameExe)) return path.dirname(cfg.gameExe);
   try {
-    const d = fs.readFileSync(path.join(cur(projDir(cfg, 'larp')), 'game-dir.txt'), 'utf8').split(/\r?\n/)[0].trim();
+    const d = fs.readFileSync(path.join(oldLarp(cfg), 'game-dir.txt'), 'utf8').split(/\r?\n/)[0].trim();
     if (d && fs.existsSync(path.join(d, GAME_EXE))) return d;
   } catch { /* keiner */ }
   return '';
@@ -212,9 +194,9 @@ ipcMain.handle('img:load', (_e, p) => {
   } catch { return null; }
 });
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
-ipcMain.on('sys:logs', (_e, p, dir) => { const d = pr(p).id === 'vodka' ? path.join(dir, 'data') : path.join(cur(dir), 'logs'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+ipcMain.on('sys:logs', (_e, p, dir) => { const d = path.join(dir, 'data'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
-ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/(git\.larpcity\.xyz|github\.com|git\.gtahub\.st)\//.test(url)) shell.openExternal(url); });
+ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/(github\.com|git\.gtahub\.st)\//.test(url)) shell.openExternal(url); });
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
   const r = kind === 'file'
     ? await dialog.showOpenDialog(win, { defaultPath: current, filters: [{ name: 'GTA VI', extensions: ['exe'] }], properties: ['openFile'] })
@@ -223,8 +205,8 @@ ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
       : await dialog.showOpenDialog(win, { defaultPath: current, properties: ['openDirectory'] });
   return r.canceled ? null : r.filePaths[0];
 });
-// Läuft eins der Projekte (auch außerhalb des Launchers)? Beide spielen dasselbe Spiel – nie zwei auf einmal.
-async function larpRunning() {
+// Läuft das Spiel schon (auch außerhalb des Launchers, auch ein altes LarpCity)? Nie zweimal auf einmal.
+async function gameRunning() {
   const r = await run('tasklist', ['/NH', '/FO', 'CSV']);
   return /"(larp|vodka)\.exe"/i.test(r.out);
 }
@@ -281,16 +263,16 @@ function writeVodkaIni(dir, values) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, bom + lines.join(eol) + eol);
 }
-ipcMain.handle('menu:read', (_e, p, dir) => (pr(p).id === 'vodka' ? { ...readVodkaIni(dir), ...readKv(settingsFile(p, dir)) } : readKv(settingsFile(p, dir))));
+ipcMain.handle('menu:read', (_e, p, dir) => ({ ...readVodkaIni(dir), ...readKv(settingsFile(p, dir)) }));
 ipcMain.handle('menu:write', (_e, { p, dir, values }) => {
   const kv = {}, ini = {};
   for (const [k, v] of Object.entries(values)) (/^[a-z_]+$/.test(k) ? ini : kv)[k] = String(v);
   if (Object.keys(kv).length) writeKv(settingsFile(p, dir), kv);
-  if (Object.keys(ini).length && pr(p).id === 'vodka') writeVodkaIni(dir, ini);
+  if (Object.keys(ini).length) writeVodkaIni(dir, ini);
   return true;
 });
 ipcMain.handle('menu:reset', (_e, p, dir) => {
-  for (const file of [settingsFile(p, dir), ...(pr(p).id === 'vodka' ? [vodkaIni(dir)] : [])]) {
+  for (const file of [settingsFile(p, dir), vodkaIni(dir)]) {
     if (fs.existsSync(file)) fs.renameSync(file, file + '.bak');   // nie löschen, nur beiseitelegen
   }
   return true;
@@ -314,40 +296,6 @@ function spawnGame(cmd, args, cwd, then, env = process.env) {
   pipeLines(p.stdout, 'game:log'); pipeLines(p.stderr, 'game:log');
   p.on('error', (e) => { send('game:log', String(e)); end(1); });
   p.on('exit', (code) => end(code));
-}
-// Einen Wert in einer .ini setzen (Zeile ersetzen oder anhängen).
-function setIni(file, key, val) {
-  let t = ''; try { t = fs.readFileSync(file, 'utf8'); } catch { /* neu */ }
-  const eol = t.includes('\r\n') ? '\r\n' : '\n';
-  const re = new RegExp(`^(\\s*${key}\\s*=\\s*).*$`, 'm');
-  t = re.test(t) ? t.replace(re, `$1${val}`) : `${t}${t && !t.endsWith('\n') ? eol : ''}${key} = ${val}${eol}`;
-  fs.writeFileSync(file, t);
-}
-async function play(cfg) {
-  if (pr(cfg.project).id === 'vodka') return playVodka(cfg);
-  const dir = projDir(cfg, 'larp');
-  const c = cur(dir);
-  const set = readKv(settingsFile('larp', dir));
-  const cmd = set.LARP_CONSOLE === 'series-s' ? 'series-s.cmd' : 'series-x.cmd';
-  if (!fs.existsSync(path.join(c, cmd))) return { ok: false, msg: M('notInst', { p: 'LarpCity' }) };
-  if (!fs.existsSync(path.join(c, 'game-dir.txt')) && !fs.existsSync(cfg.gameExe || '')) return { ok: false, msg: M('noGame') };
-  // LarpCitys launch.ps1 bricht bei unbekannten Schlüsseln in options.ini ab: dort nur die Bildrate. Das Fahren mit der
-  // Tastatur (W = Gas, S = Bremse/Rückwärts am Steuer) steht in controls.ini (keyboard_driving); fehlt die Datei, wird
-  // sie aus controls.example.ini angelegt (Classic-Belegung, wie ohne Datei). Kein game-dir.txt: aus dem Launcher.
-  try {
-    const ini = path.join(c, 'options.ini');
-    if (['30', '40', '60'].includes(set.LARP_FPS)) setIni(ini, 'frame_rate', set.LARP_FPS);
-    if (/^(default|\d{3,6})$/.test(set.LARP_BUDGET || '')) setIni(ini, 'stream_budget', set.LARP_BUDGET);
-    const ctl = path.join(c, 'controls.ini'), ex = path.join(c, 'controls.example.ini');
-    if (!fs.existsSync(ctl) && fs.existsSync(ex)) fs.copyFileSync(ex, ctl);
-    if (fs.existsSync(ctl)) setIni(ctl, 'keyboard_driving', set.LARP_KBDRIVE === '0' ? '0' : '1');
-    if (!fs.existsSync(path.join(c, 'game-dir.txt')) && fs.existsSync(cfg.gameExe || '')) fs.writeFileSync(path.join(c, 'game-dir.txt'), `${path.dirname(cfg.gameExe)}\r\n`);
-  } catch (e) { send('game:log', `! ${e.message}`); }
-  const a = ['/d', '/c', cmd];
-  if (set.LARP_INTRO === '1') a.push('-Intro');
-  spawnGame('cmd.exe', a, c, (code) => send('game:exit', code));
-  if (set.LARP_BORDERLESS !== '0') borderless(path.join(c, PROJ.larp.exe));
-  return { ok: true };
 }
 // VODKA: vodka.exe run <Spiel> --execute --console <Profil> -- [-skipToIIS], mit den Variablen, die VODKAs eigener
 // Launcher setzt (process.rs, prepare_command): Spielordner, Daten/Cache außerhalb der Programmdateien, Shader-Ersatz
@@ -379,61 +327,17 @@ function vodkaCommand(cfg) {
   if (set.VODKA_INTRO !== '1') args.push('-skipToIIS');
   return { ok: true, exe, args, cwd: c, env, gd };
 }
-async function playVodka(cfg) {
+async function play(cfg) {
   const v = vodkaCommand(cfg);
   if (!v.ok) return v;
   send('game:log', `▸ ${M('gameUse', { d: v.gd })}`);
   spawnGame(v.exe, v.args, v.cwd, (code) => send('game:exit', code), v.env);
   return { ok: true };
 }
-// Randloses Vollbild: ein kleiner Helfer wartet auf das Fenster von larp.exe aus diesem Ordner, nimmt ihm Rahmen und
-// Titelleiste und legt es über den ganzen Bildschirm, auf dem es liegt (auch über die Taskleiste). Er prüft das,
-// solange das Spiel läuft (falls das Spiel das Fenster selbst zurücksetzt), und endet mit dem Spiel.
-const BORDERLESS_PS = String.raw`
-$ErrorActionPreference = 'SilentlyContinue'
-Add-Type -Namespace L -Name W -MemberDefinition @'
-[DllImport("user32.dll")] public static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
-[DllImport("user32.dll")] public static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
-[DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
-[DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
-[DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr m, int[] i);
-[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, int[] r);
-[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
-'@
-$exe = $env:LQID_LARP_EXE
-$start = Get-Date; $seen = $false
-while ($true) {
-  $p = Get-Process larp | Where-Object { $_.Path -eq $exe } | Select-Object -First 1
-  if (-not $p) { if ($seen -or ((Get-Date) - $start).TotalSeconds -gt 180) { break }; Start-Sleep -Milliseconds 500; continue }
-  $seen = $true
-  $h = $p.MainWindowHandle
-  if ($h -ne [IntPtr]::Zero -and [L.W]::IsWindowVisible($h)) {
-    $mi = New-Object int[] 10; $mi[0] = 40
-    [void][L.W]::GetMonitorInfo([L.W]::MonitorFromWindow($h, 2), $mi)
-    $r = New-Object int[] 4; [void][L.W]::GetWindowRect($h, $r)
-    $st = [L.W]::GetWindowLongPtr($h, -16).ToInt64()
-    if (($st -band 0x00C40000) -ne 0 -or $r[0] -ne $mi[1] -or $r[1] -ne $mi[2] -or $r[2] -ne $mi[3] -or $r[3] -ne $mi[4]) {
-      $st = ($st -band (-bnot [long]0x01CF0000)) -bor [long]2147483648
-      [void][L.W]::SetWindowLongPtr($h, -16, [IntPtr]$st)
-      [void][L.W]::SetWindowPos($h, [IntPtr]::Zero, $mi[1], $mi[2], $mi[3] - $mi[1], $mi[4] - $mi[2], 0x0260)
-    }
-  }
-  Start-Sleep -Milliseconds $(if (((Get-Date) - $start).TotalSeconds -lt 90) { 700 } else { 2500 })
-}
-`;
-function borderless(exe) {
-  try {
-    const enc = Buffer.from(BORDERLESS_PS, 'utf16le').toString('base64');
-    const h = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', enc],
-      { env: { ...process.env, LQID_LARP_EXE: exe }, windowsHide: true, stdio: 'ignore', detached: false });
-    h.on('error', () => {});
-    send('game:log', `▸ ${M('borderless')}`);
-  } catch { /* ohne Helfer läuft das Spiel im Fenster */ }
-}
 ipcMain.handle('game:play', async (_e, cfg) => {
   if (game) return { ok: false, msg: M('running') };
   if (updating) return { ok: false, msg: M('updFirst') };
-  if (await larpRunning()) return { ok: false, msg: M('outside') };
+  if (await gameRunning()) return { ok: false, msg: M('outside') };
   return play(cfg);
 });
 ipcMain.handle('game:stop', async () => {
@@ -500,7 +404,7 @@ ipcMain.handle('self:page', () => { if (SELF_REPO) shell.openExternal(`https://g
 const UA = { 'User-Agent': 'LQID-VI-Launcher', Accept: 'application/json' };
 const wantPre = () => readCfg().pkgPre === 'on';
 // Keine Entwürfe und keine zurückgezogenen; Vorab-/Testversionen nur auf Wunsch; das Paket per Projekt (asset).
-function pickReleases(list, src, p = 'larp') {
+function pickReleases(list, src, p = 'vodka') {
   const P = pr(p), pre = wantPre();
   return list.filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen/i.test(x.name || '') && P.tagOk(x.tag_name)).map((x) => {
     const a = (x.assets || []).find((f) => P.asset(f) && f.size > 0);
@@ -533,18 +437,6 @@ function version(d) {
   try { return JSON.parse(fs.readFileSync(path.join(d, 'lqid-version.json'), 'utf8')); } catch { /* von Hand entpackt */ }
   try { const b = fs.readFileSync(path.join(d, 'BUILD.txt'), 'utf8').split(/\r?\n/).find((l) => l.trim()); if (b) return { tag: '', name: b.trim().slice(0, 80), date: fs.statSync(path.join(d, 'BUILD.txt')).mtime.toISOString() }; } catch { /* keine */ }
   return null;
-}
-// options.ini (LarpCity): die neue Datei des Pakets, mit den Werten, die schon gesetzt waren (nur Schlüssel, die sie kennt).
-function mergeIni(oldFile, newFile) {
-  let old; try { old = fs.readFileSync(oldFile, 'utf8'); } catch { return; }
-  const vals = {};
-  for (const l of old.split(/\r?\n/)) { const m = l.match(/^\s*([^#;\[\s][^=]*?)\s*=\s*(.*)$/); if (m) vals[m[1]] = m[2]; }
-  let neu; try { neu = fs.readFileSync(newFile, 'utf8'); } catch { return; }
-  const eol = neu.includes('\r\n') ? '\r\n' : '\n';
-  fs.writeFileSync(newFile, neu.split(/\r?\n/).map((l) => {
-    const m = l.match(/^(\s*)([^#;\[\s][^=]*?)(\s*=\s*)(.*)$/);
-    return m && m[2] in vals ? m[1] + m[2] + m[3] + vals[m[2]] : l;
-  }).join(eol));
 }
 function moveKeep(p, from, to, ch) {
   for (const parts of pr(p).keep) {
@@ -606,7 +498,6 @@ async function install(p, dir, ch, local) {
   if (fs.existsSync(c)) {
     send(ch, `▸ ${M('move')}`);
     moveKeep(P.id, c, pkg, ch);
-    if (P.id === 'larp') mergeIni(path.join(c, 'options.ini'), path.join(pkg, 'options.ini'));
     fs.rmSync(pv, { recursive: true, force: true });
     fs.renameSync(c, pv);
   }
@@ -660,12 +551,12 @@ async function vodkaRuntimes(dir, ch) {
 
 ipcMain.handle('upd:check', (_e, p, dir) => check(p, dir));
 ipcMain.handle('upd:run', async (_e, p, dir) => {
-  if (game || (await larpRunning())) return { ok: false, msg: M('stillRun') };
+  if (game || (await gameRunning())) return { ok: false, msg: M('stillRun') };
   const P = pr(p);
   updating = true;
   try {
     const ok = await install(P.id, dir, 'upd:log').catch((e) => { send('upd:log', String(e)); return false; });
-    if (ok && P.id === 'vodka') await vodkaRuntimes(dir, 'upd:log');
+    if (ok) await vodkaRuntimes(dir, 'upd:log');
     return ok ? { ok: true, msg: M('done', { p: P.name }) } : { ok: false, msg: M('instFail', { p: P.name }) };
   } finally { updating = false; }
 });
@@ -674,7 +565,7 @@ ipcMain.handle('upd:history', (_e, p, dir) => {
   return v && fs.existsSync(path.join(prevDir(dir), pr(p).exe)) ? [{ hash: v.tag || '?', date: v.date, subject: v.name || '' }] : [];
 });
 ipcMain.handle('upd:rollback', async (_e, p, dir) => {
-  if (game || (await larpRunning())) return { ok: false, msg: M('stillRun') };
+  if (game || (await gameRunning())) return { ok: false, msg: M('stillRun') };
   const P = pr(p);
   const c = cur(dir), pv = prevDir(dir), swap = path.join(dir, 'swap.tmp');
   if (!fs.existsSync(path.join(pv, P.exe))) return { ok: false, msg: M('noPrev', { p: P.name }) };
@@ -688,11 +579,11 @@ ipcMain.handle('upd:rollback', async (_e, p, dir) => {
 });
 
 // ------------------------------------------------------------ Spielstände (beim ersten Einrichten von VODKA)
-// Beide Projekte spielen dasselbe Spiel (Titel 7952987A) und speichern gleich: saves\ und storage\ in data\7952987A
-// (LarpCity in current\data, VODKA in <Ordner>\data). Hat VODKA noch keine Spielstände, kommen die von LarpCity
-// herüber; was VODKA schon hatte, wird vorher nach <Launcher-Daten>\save-backups gesichert. LarpCity bleibt unberührt.
+// LarpCity speicherte genauso (saves\ und storage\ in current\data\7952987A). Liegt ein alter LarpCity-Ordner da und
+// hat VODKA noch keine Spielstände, kommen sie herüber; was VODKA schon hatte, wird vorher nach
+// <Launcher-Daten>\save-backups gesichert. Der alte Ordner bleibt unberührt.
 const SAVE_PARTS = ['saves', 'storage'];
-const saveRoot = (cfg, p) => (pr(p).id === 'vodka' ? path.join(projDir(cfg, 'vodka'), 'data', '7952987A') : path.join(cur(projDir(cfg, 'larp')), 'data', '7952987A'));
+const saveRoot = (cfg, p) => (p === 'vodka' ? path.join(projDir(cfg, 'vodka'), 'data', '7952987A') : path.join(oldLarp(cfg), 'data', '7952987A'));
 function newest(dir) {
   let t = 0;
   try {
@@ -723,37 +614,12 @@ function savesAuto(cfg, ch) {
 const configured = (p, dir) => path.join(dir, `.lqid-${pr(p).id}-configured`);
 ipcMain.handle('inst:check', (_e, p, dir, cfg = {}) => {
   const P = pr(p), has = fs.existsSync(path.join(cur(dir), P.exe));
-  if (P.id === 'vodka') return { pkg: has, rt: has && rtReady(cur(dir)), setup: has && fs.existsSync(configured(p, dir)) && !!gameDir(cfg) };
-  return { pkg: has, setup: has && fs.existsSync(configured(p, dir)) && fs.existsSync(path.join(cur(dir), 'game-dir.txt')) };
+  return { pkg: has, rt: has && rtReady(cur(dir)), setup: has && fs.existsSync(configured(p, dir)) && !!gameDir(cfg) };
 });
 const isNvidia = async () => /nvidia/i.test((await run('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name -join ";"'])).out);
-// LarpCity: Spielordner eintragen (configure.ps1), auf NVIDIA einmal den Shader-Heap im Treiber heben (larp.exe
-// nv-profile --mb 2048, als Admin – laut LarpCity gegen einen häufigen Absturz).
-async function setupLarp(dir, cfg) {
-  const gameExe = cfg.gameExe;
-  const gd = gameExe && fs.existsSync(gameExe) ? path.dirname(gameExe) : '';
-  let c = 0;
-  if (gd) {
-    const r = await run('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(cur(dir), 'bin', 'configure.ps1'), '-GameDir', gd]);
-    c = r.code; send('inst:log', r.code === 0 ? `✓ ${M('gameDir', { d: gd })}` : (r.err || r.out));
-  } else if (!fs.existsSync(path.join(cur(dir), 'game-dir.txt'))) {
-    // Ohne bekannten Spielordner fragt LarpCitys configure.cmd selbst – in einem eigenen Fenster.
-    c = await new Promise((resolve) => {
-      const h = spawn('cmd.exe', ['/d', '/c', 'start', '"LarpCity – configure"', '/wait', 'cmd.exe', '/d', '/c', 'configure.cmd'], { cwd: cur(dir), windowsVerbatimArguments: true, windowsHide: false });
-      h.on('error', () => resolve(1)); h.on('exit', (code) => resolve(code ?? 1));
-    });
-  }
-  if (c === 0 && await isNvidia()) {
-    send('inst:log', `▸ ${M('nv')}`);
-    const exe = path.join(cur(dir), PROJ.larp.exe);
-    const r = await run('powershell.exe', ['-NoProfile', '-Command', `try { $p = Start-Process -FilePath ${psq(exe)} -ArgumentList 'nv-profile','--mb','2048' -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }`]);
-    send('inst:log', r.code === 0 ? '✓ nv-profile' : `! ${M('nvFail')}`);
-  }
-  return c;
-}
-// VODKA: Spielordner muss bekannt sein (Pfade oder LarpCitys game-dir.txt); auf NVIDIA das Shader-Profil im Treiber
+// VODKA: Spielordner muss bekannt sein (Pfade oder ein alter LarpCity-Ordner); auf NVIDIA das Shader-Profil im Treiber
 // (vodka.exe nvprofile – Ende-Code 2 heißt: braucht einmal Admin-Rechte, wie in VODKAs eigenem Launcher); Spielstände
-// von LarpCity übernehmen, falls VODKA noch keine hat.
+// aus einem alten LarpCity-Ordner übernehmen, falls VODKA noch keine hat.
 async function setupVodka(dir, cfg) {
   const gd = gameDir(cfg);
   if (!gd) { send('inst:log', `✗ ${M('noGame')}`); return 1; }
@@ -780,14 +646,12 @@ ipcMain.handle('inst:run', async (_e, p, dir, cfg = {}) => {
       send('inst:step', { id: 'pkg', state: ok ? 'ok' : 'err' });
       if (!ok) return { ok: false, msg: M('instFail', { p: P.name }) };
     } else send('inst:step', { id: 'pkg', state: 'ok' });
-    if (P.id === 'vodka') {
-      send('inst:step', { id: 'rt', state: 'run' });
-      const ok = await vodkaRuntimes(dir, 'inst:log');
-      send('inst:step', { id: 'rt', state: ok ? 'ok' : 'err' });
-      if (!ok) return { ok: false, msg: M('rtFail') };
-    }
+    send('inst:step', { id: 'rt', state: 'run' });
+    const rt = await vodkaRuntimes(dir, 'inst:log');
+    send('inst:step', { id: 'rt', state: rt ? 'ok' : 'err' });
+    if (!rt) return { ok: false, msg: M('rtFail') };
     send('inst:step', { id: 'setup', state: 'run' });
-    const c = P.id === 'vodka' ? await setupVodka(dir, cfg) : await setupLarp(dir, cfg);
+    const c = await setupVodka(dir, cfg);
     if (c === 0) fs.writeFileSync(configured(P.id, dir), new Date().toISOString());
     send('inst:step', { id: 'setup', state: c === 0 ? 'ok' : 'err' });
     return c === 0 ? { ok: true, msg: M('iDone', { p: P.name }) } : { ok: false, msg: M('fail') };
@@ -801,7 +665,7 @@ ipcMain.handle('inst:zip', async (_e, p, dir) => {
   updating = true;
   try {
     const ok = await install(P.id, dir, 'inst:log', pick.filePaths[0]).catch((e) => { send('inst:log', String(e)); return false; });
-    if (ok && P.id === 'vodka') await vodkaRuntimes(dir, 'inst:log');
+    if (ok) await vodkaRuntimes(dir, 'inst:log');
     return ok ? { ok: true, msg: M('instDone', { p: P.name, tag: path.basename(pick.filePaths[0]) }) } : { ok: false, msg: M('instFail', { p: P.name }) };
   } finally { updating = false; }
 });

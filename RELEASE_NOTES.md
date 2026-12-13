@@ -1,3 +1,14 @@
+## LQID VI Launcher 1.15.0
+
+- **VODKA only.** LarpCity is no longer part of the launcher; the project switch is gone. Everything (play, settings, updates, previous version, install) is for VODKA.
+- Controls stay VODKA's own (F10 → Controls in game, or bindings.ini).
+- Your settings, VODKA folder, game path and banner carry over. A config that still had LarpCity selected opens on VODKA.
+- Coming from LarpCity: an old LarpCity folder still supplies the game folder, and its saves are taken over when VODKA has none yet. The folder itself is not touched or deleted.
+
+### Deutsch
+
+**Nur noch VODKA.** LarpCity ist aus dem Launcher raus, der Projekt-Umschalter auch. Spielen, Einstellungen, Updates, vorherige Version und Installation gelten für VODKA. Die Steuerung bleibt VODKAs eigene (F10 → Steuerung). Deine Einstellungen, der VODKA-Ordner, der Spielpfad und das Banner bleiben. Ein alter LarpCity-Ordner wird nicht angefasst und nicht gelöscht.
+
 ## LQID VI Launcher 1.14.0
 
 - **New: VODKA as a second project.** Switch between **LarpCity** and **VODKA** in the sidebar. Each has its own folder, settings, updates, previous version and installer. A dot on a project shows an update waiting there.
