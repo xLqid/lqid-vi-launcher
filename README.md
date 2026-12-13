@@ -1,12 +1,12 @@
 # LQID VI Launcher
 
-A free Windows launcher for [VODKA](https://github.com/skuza-oss/vodka), the GTA VI PC project. One click to play, the start and picture settings in one place, automatic updates with a one-click way back, and a one-click installer.
+A free Windows launcher for GTA VI on PC. It isn't tied to one project: it always runs whichever community project is the best at the time and switches when a better one comes along. **Right now that is [VODKA](https://github.com/skuza-oss/vodka).** One click to play, the start and picture settings in one place, automatic updates with a one-click way back, and a one-click installer.
 
 **[⬇ Download the latest release](../../releases/latest)**: a single portable `LQID-VI-Launcher.exe`, nothing to install.
 
 ![Play](docs/play.png)
 
-> **No game files are included.** This launcher only downloads, starts and manages VODKA. You need your own legally obtained copy of the game.
+> **No game files are included.** This launcher only downloads, starts and manages the project (currently VODKA). You need your own legally obtained copy of the game.
 
 ## Features
 
@@ -22,7 +22,7 @@ A free Windows launcher for [VODKA](https://github.com/skuza-oss/vodka), the GTA
   - **Previous version**: an update runs worse? Go back to the one before with one click.
   - **Sources**: [GitHub](https://github.com/skuza-oss/vodka/releases), falling back to the [GTA HUB mirror](https://git.gtahub.st/skuza/vodka).
 - **Install**: downloads `vodka-win64.zip`, then its runtimes through VODKA's own `get-runtimes.ps1` (D3D12 Agility SDK, DLSS, DLSS Ray Reconstruction, Streamline, FSR, SDL3; pinned SHA-256 and signatures), and sets the NVIDIA driver profile (`vodka.exe nvprofile`). Or install from a zip you downloaded yourself.
-- **Coming from LarpCity** (supported up to launcher 1.14): an old LarpCity folder still supplies the game folder, and its saves are taken over if VODKA has none yet. The old folder itself stays untouched.
+- **Earlier projects**: the launcher started with Darner, CNF, GIMZZY and LarpCity. **Coming from LarpCity** (supported up to launcher 1.14): an old LarpCity folder still supplies the game folder, and its saves are taken over if VODKA has none yet. The old folder itself stays untouched.
 - **Launcher updates**: the launcher checks this repository for new releases and updates itself after asking.
 - **Deutsch / English**, remembers its window size and position, your own banner picture.
 
@@ -53,13 +53,13 @@ npm run dist       # build dist/LQID-VI-Launcher.exe
 
 [GPL-3.0](LICENSE). Free to use, share and change; changed versions you share must stay open source.
 
-This project is not affiliated with Rockstar Games, Take-Two Interactive, or the VODKA authors.
+This project is not affiliated with Rockstar Games, Take-Two Interactive, or the authors of VODKA or any other project it has run.
 
 ---
 
 ### Deutsch
 
-Kostenloser Windows-Launcher für **VODKA** (GTA VI auf dem PC): Spielen mit einem Klick, Start- und Bild-Einstellungen, Updates, die der Launcher selbst holt (er fragt vorher und zeigt die Änderungen, prüft SHA-256, behält die **„Vorherige Version“**), und Installation mit einem Klick samt Laufzeitdateien (D3D12 Agility SDK, DLSS, Streamline, FSR, SDL3). Spielstände, Shader-Cache, Laufzeitdateien, Steuerung und Einstellungen bleiben bei jedem Update erhalten.
+Kostenloser Windows-Launcher für GTA VI auf dem PC. Er legt sich nicht auf ein Projekt fest, sondern nimmt immer das, was gerade am besten läuft, und wechselt, wenn ein besseres kommt. **Zurzeit ist das VODKA.** Mit dabei: Spielen mit einem Klick, Start- und Bild-Einstellungen, Updates, die der Launcher selbst holt (er fragt vorher und zeigt die Änderungen, prüft SHA-256, behält die **„Vorherige Version“**), und Installation mit einem Klick samt Laufzeitdateien (D3D12 Agility SDK, DLSS, Streamline, FSR, SDL3). Spielstände, Shader-Cache, Laufzeitdateien, Steuerung und Einstellungen bleiben bei jedem Update erhalten.
 
 VODKA kommt von GitHub (skuza-oss/vodka, Spiegel auf GTA HUB). Die Bild-Einstellungen stehen in VODKAs eigener settings.ini, dieselbe wie im Spiel unter F10; die Steuerung ist VODKAs eigene (F10 → Steuerung). LarpCity unterstützt der Launcher seit 1.15 nicht mehr; ein alter LarpCity-Ordner liefert nur noch Spielordner und Spielstände für den Umstieg.
 
