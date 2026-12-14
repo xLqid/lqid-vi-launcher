@@ -1,3 +1,12 @@
+## LQID VI Launcher 1.18.1
+
+- **Fixed: mods couldn't be installed after a VODKA update.** The Mods page locked its buttons while VODKA was updating and only unlocked them at the next mod check, up to 30 minutes later. They now unlock as soon as the update is done, and opening the Mods page always shows the current state.
+- **Clear message when the virus scanner steps in:** if Windows Defender blocks or removes a mod file while unpacking (Kerosene's author reports “Wacatac.B!ml” on `Kerosene.asi` as a false positive), the log now says so and how to allow it. Nothing is left half installed.
+
+### Deutsch
+
+**Behoben: Mods ließen sich nach einem VODKA-Update nicht installieren.** Die Mods-Seite sperrte ihre Knöpfe während des VODKA-Updates und gab sie erst bei der nächsten Mod-Prüfung wieder frei (bis zu 30 Minuten). Jetzt sofort nach dem Update, und beim Öffnen der Seite immer der aktuelle Stand. Blockiert Windows Defender beim Entpacken eine Mod-Datei, sagt das Protokoll das jetzt klar und erklärt, wie man sie zulässt; es bleibt nichts halb installiert.
+
 ## LQID VI Launcher 1.18.0
 
 - **New mod: Kerosene** (by ACDevkit), optional like every mod: a story-mode mod menu and trainer – spawn vehicles, peds and objects, teleport, wardrobe, mod shop, weather, Spooner, Sandbox and more. Under VODKA its menu opens with **F4**.

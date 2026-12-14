@@ -74,6 +74,7 @@ $('#wClose').onclick = () => window.vi.win.close();
 function go(page) {
   $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.page === page));
   $$('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${page}`));
+  if (page === 'mods' && typeof loadMods === 'function') loadMods();   // frischer Stand, Knöpfe passend zum Jetzt
 }
 $$('.nav-item').forEach((n) => (n.onclick = () => go(n.dataset.page)));
 
@@ -195,6 +196,9 @@ const latestKey = () => (upd?.ok && upd.behind > 0 ? upd.log[0]?.hash : null);
 const skipKey = () => `skip_${PROJECT}`;
 const isSkipped = () => !!(latestKey() && cfg[skipKey()] === latestKey());
 function renderTitleStatus() {
+  // Die Mods-Knöpfe hängen am selben Zustand (läuft/aktualisiert/installiert): mit neu zeichnen, sonst blieben sie nach
+  // einem VODKA-Update gesperrt, bis die nächste Mod-Prüfung kommt (1.18.0).
+  try { renderMods(); } catch { /* noch nicht bereit */ }
   const box = $('#tbStatus'); box.innerHTML = '';
   const pill = (cls, text, onclick) => { const p = document.createElement('div'); p.className = `pill ${cls}`; p.innerHTML = `<i></i>${esc(text)}`; if (onclick) p.onclick = onclick; box.appendChild(p); };
   if (running) pill('run', t('tb.running'));
@@ -328,7 +332,7 @@ async function busy(fn) {
   $('#updPhase').textContent = t('upd.running');
   const log = $('#updLog'); log.dataset.fresh = '1';
   const r = await fn();
-  updating = false;
+  updating = false; renderTitleStatus();
   $('#updPhase').textContent = r.ok ? t('upd.finished') : t('upd.aborted');
   appendLog(log, r.ok ? `✓ ${r.msg}` : `✗ ${r.msg}`);
   toast(r.msg, r.ok ? 'ok' : 'err');

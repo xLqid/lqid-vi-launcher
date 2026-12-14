@@ -94,6 +94,8 @@ const MSG = {
   modDone:   ['{m} {tag} ist installiert: {d}', '{m} {tag} is installed: {d}'],
   modConflict:['{f} liegt auch im mods-Ordner – die beiden Mods vertragen sich nicht, einen davon entfernen.', '{f} is in the mods folder too – the two mods don’t go together, remove one of them.'],
   modReplaced:['{f} gab es schon (nicht von diesem Launcher) – beiseitegelegt: {d}', '{f} was already there (not from this launcher) – set aside: {d}'],
+  modAv:     ['{f} wurde beim Entpacken gesperrt oder entfernt – sehr wahrscheinlich vom Virenscanner (Windows Defender). Laut dem Mod-Autor ein Fehlalarm. Zum Installieren: Windows-Sicherheit → Viren- & Bedrohungsschutz → Schutzverlauf, dort die Datei zulassen, und unter Ausschlüsse den Ordner {d} hinzufügen. Dann erneut „Installieren“.', '{f} was blocked or removed while unpacking – most likely by the virus scanner (Windows Defender). The mod’s author calls that a false positive. To install: Windows Security → Virus & threat protection → Protection history, allow the file there, and add the folder {d} under Exclusions. Then “Install” again.'],
+  modAvShort:['{f} vom Virenscanner blockiert – siehe Protokoll.', '{f} blocked by the virus scanner – see the log.'],
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   sharedKeep:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – seine Spielstände gelten; die bisherigen dieses Launchers sind gesichert in {bak}.', 'Saves: shared with VODKA’s own launcher ({d}) – its saves are used; this launcher’s previous ones are backed up in {bak}.'],
@@ -834,10 +836,24 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
     fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
     const zip = path.join(tmp, 'mod.zip'); fs.writeFileSync(zip, buf);
     const x = await run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${psq(zip)} -DestinationPath ${psq(path.join(tmp, 'x'))} -Force`]);
-    if (x.code !== 0) { send(ch, x.out || x.err || 'Expand-Archive'); return { ok: false, msg: M('fail') }; }
+    // Ein Virenscanner, der beim Entpacken eine Datei sperrt oder gleich wegnimmt (Windows Defender bei Kerosene.asi:
+    // „Wacatac.B!ml“), zeigt sich als Fehler von Expand-Archive oder als fehlende Datei. Dann klar sagen, was los ist.
+    const avHit = (t) => /virus|unwanted software|potentially unwanted|0x800700E1|threat|Bedrohung|unerwünscht/i.test(t || '');
+    const avFail = (what) => { send(ch, `✗ ${M('modAv', { f: what, d: dir })}`); return { ok: false, msg: M('modAvShort', { f: what }) }; };
+    if (x.code !== 0) {
+      send(ch, x.err || x.out || 'Expand-Archive');
+      if (avHit(x.err + x.out)) return avFail(m.parts[0].from.join('\\'));
+      return { ok: false, msg: M('fail') };
+    }
     const root = findRoot(path.join(tmp, 'x'), m.root);
     const missing = root ? m.parts.filter((pt) => !fs.existsSync(path.join(root, ...pt.from))) : m.parts;
-    if (missing.length) { send(ch, `✗ ${M('noExe', { f: missing.map((pt) => pt.from.join('\\')).join(', ') })}`); return { ok: false, msg: M('fail') }; }
+    if (missing.length) {
+      const what = missing.map((pt) => pt.from.join('\\')).join(', ');
+      // Steht die Datei im Zip-Inhaltsverzeichnis, fehlt aber nach dem Entpacken: dann hat sie jemand weggenommen.
+      const listed = buf.includes(Buffer.from(missing[0].from.join('/')));
+      if (listed) return avFail(what);
+      send(ch, `✗ ${M('noExe', { f: what })}`); return { ok: false, msg: M('fail') };
+    }
     const db = readModsDb(dir);
     const off = modState(dir, m).state === 'off';
     for (const pt of m.parts) {
