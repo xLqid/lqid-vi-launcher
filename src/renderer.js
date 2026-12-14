@@ -466,6 +466,11 @@ const MOD_INFO = {
     hint: { de: 'Im Spiel: F5 öffnet das Menü des Mods (Xbox-Controller: RB + Steuerkreuz rechts). Nach einem Figurenwechsel einmal speichern und laden.', en: 'In game: F5 opens the mod’s menu (Xbox controller: RB + D-pad right). After changing character, save and load once.' },
     off: { de: 'Ein Spielstand als andere Figur behält deren Kleidung. Vor dem Ausschalten im Spiel: F5 → Mod auf AUS, speichern, laden, Lucia und Jason je einmal spielen, wieder speichern. Erst dann ausschalten.', en: 'A save made as another character keeps their clothes. Before switching off, in game: F5 → Mod OFF, save, load, play as Lucia and Jason once each, save again. Only then switch it off.' },
   },
+  kerosene: {
+    icon: '<path d="M12 3c1.2 3.4 5 5.3 5 10a5 5 0 0 1-10 0c0-2.2 1-3.7 2.2-4.9.3 1.6 1.1 2.6 2.3 3.1C11 9 11.2 5.8 12 3z"/><path d="M12 21a2.3 2.3 0 0 1-2.3-2.3c0-1.5 1.3-2.3 2.3-3.7 1 1.4 2.3 2.2 2.3 3.7A2.3 2.3 0 0 1 12 21z"/>',
+    desc: { de: 'Mod-Menü und Trainer für den Story-Modus: Fahrzeuge, Figuren und Objekte erzeugen, Teleport, Garderobe, Mod-Shop, Wetter, Spooner, Sandbox und mehr – alles in einem Menü im Spiel. Nur Story-Modus, nie online.', en: 'A story-mode mod menu and trainer: spawn vehicles, peds and objects, teleport, wardrobe, mod shop, weather, Spooner, Sandbox and more – all in one in-game menu. Story mode only, never online.' },
+    hint: { de: 'Im Spiel: F4 öffnet das Menü (Xbox-Controller: RB + Steuerkreuz links). Unter VODKA außerdem F1 Spooner, F2 Ghost Observer, F3 saubere Aufnahme, F11 Noclip, F12 Ich-Perspektive. Meldet Windows Defender Kerosene.asi als „Wacatac.B!ml“, ist das laut Kerosene ein Fehlalarm (eine Vermutung, kein bekannter Schädling).', en: 'In game: F4 opens the menu (Xbox controller: RB + D-pad left). Under VODKA also F1 Spooner, F2 Ghost Observer, F3 clean recording, F11 Noclip, F12 first person. If Windows Defender flags Kerosene.asi as “Wacatac.B!ml”, Kerosene says that is a false positive (a guess, not a known threat).' },
+  },
 };
 let mods = [];
 const L2 = (x) => (x ? x[LANG] ?? x.de : '');
@@ -486,7 +491,7 @@ function renderMods() {
     const warn = (m.conflicts || []).map((f) => `<div class="mod-warn">⚠ ${esc(t('mods.conflict', { f }))}</div>`).join('') + (m.ok === false ? `<div class="mod-warn">${esc(t('mods.offline'))}</div>` : '');
     return `<div class="card mod-card">
       <div class="mod-top">
-        <div class="mod-ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 7.5h4.5M18.5 5.5l2 2-2 2M20.5 15.5H16M18 13.5l-2 2 2 2"/></svg></div>
+        <div class="mod-ic"><svg viewBox="0 0 24 24">${info.icon || '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 7.5h4.5M18.5 5.5l2 2-2 2M20.5 15.5H16M18 13.5l-2 2 2 2"/>'}</svg></div>
         <div class="mod-main">
           <div class="mod-name">${esc(m.name)}</div>
           <div class="mod-by">${esc(t('mods.by', { a: m.by }))}</div>

@@ -33,7 +33,7 @@ const PROJ = {
     // Alles neben vodka.exe, was nicht aus der Zip kommt: Laufzeitdateien von get-runtimes.ps1, VI-Ultrawides
     // uw-options.ini, die automatisch angelegte bindings.ini, Mods, die Einstellungen des MFG-Unlockers.
     keep: [['D3D12'], ['dlss'], ['dlss-int8'], ['streamline'], ['mfg'], ['fsr'], ['xess'], ['SDL3.dll'], ['sdl3-license.txt'],
-      ['ultrawide'], ['mods'], ['bindings.ini'], ['RTX40MFG-UI.ini']],
+      ['ultrawide'], ['mods'], ['bindings.ini'], ['RTX40MFG-UI.ini'], ['xinput1_4.dll']],
     tagOk: () => true,
     asset: (a) => a.name === 'vodka-win64.zip',
   },
@@ -93,6 +93,7 @@ const MSG = {
   modDl:     ['{m} {tag} herunterladen ({mb} MB, GitHub) …', 'Downloading {m} {tag} ({mb} MB, GitHub) …'],
   modDone:   ['{m} {tag} ist installiert: {d}', '{m} {tag} is installed: {d}'],
   modConflict:['{f} liegt auch im mods-Ordner – die beiden Mods vertragen sich nicht, einen davon entfernen.', '{f} is in the mods folder too – the two mods don’t go together, remove one of them.'],
+  modReplaced:['{f} gab es schon (nicht von diesem Launcher) – beiseitegelegt: {d}', '{f} was already there (not from this launcher) – set aside: {d}'],
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   sharedKeep:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – seine Spielstände gelten; die bisherigen dieses Launchers sind gesichert in {bak}.', 'Saves: shared with VODKA’s own launcher ({d}) – its saves are used; this launcher’s previous ones are backed up in {bak}.'],
@@ -730,27 +731,59 @@ ipcMain.handle('inst:zip', async (_e, p, dir) => {
 });
 
 // ------------------------------------------------------------ Mods (optional, je Mod einzeln)
-// Nichts wird ohne den Nutzer installiert. Ein Mod ist eine Datei, die VODKA aus dem Ordner „mods“ neben vodka.exe
-// lädt (current\mods – zieht bei VODKA-Updates mit um). Paket aus den GitHub-Releases des Mods, SHA-256 aus dem
-// Digest des Anhangs geprüft. Deaktivieren verschiebt die Datei nach <VODKA-Ordner>\mods-off (dort lädt VODKA nichts),
-// Aktivieren holt sie ohne neuen Download zurück. Installierte Versionen stehen in mods\lqid-mods.json.
+// Nichts wird ohne den Nutzer installiert. Ein Mod besteht aus Teilen (Dateien oder Ordner), jeweils relativ zu
+// current (neben vodka.exe; mods\ und xinput1_4.dll ziehen bei VODKA-Updates mit um). Paket aus den GitHub-Releases des
+// Mods, SHA-256 aus dem Digest des Anhangs geprüft. Ausschalten verschiebt alle Teile nach <VODKA-Ordner>\mods-off\<id>
+// (dort lädt nichts), Einschalten holt sie ohne neuen Download zurück. Versionen stehen in mods\lqid-mods.json.
+// root: eine Datei, an der das Paket-Verzeichnis in der Zip erkannt wird; parts.from ist relativ dazu.
 const MODS = [
   {
     id: 'protagonist-swap', name: 'Protagonist Swap Mod', by: 'Sweet-Victory',
     web: 'https://github.com/Sweet-Victory/protagonist-swap-mod',
     api: 'https://api.github.com/repos/Sweet-Victory/protagonist-swap-mod',
     asset: (a) => /^ProtagonistSwapMod.*\.zip$/i.test(a.name),
-    inZip: ['for-VODKA', 'protagonist-swap.dll'], file: 'protagonist-swap.dll',
+    root: ['for-VODKA', 'protagonist-swap.dll'],
+    parts: [{ from: ['for-VODKA', 'protagonist-swap.dll'], to: ['mods', 'protagonist-swap.dll'] }],
     conflicts: ['vicki-mod.dll', 'vicky-swap.dll'],
+  },
+  // Kerosene: Mod-Menü auf ViceHook. Für VODKA das larp-Paket: der Lader bin\xinput1_4.dll gehört NEBEN vodka.exe
+  // (VODKA hat keinen bin-Ordner), dazu mods\ViceHook.dll, mods\Kerosene.asi und mods\Kerosene\ (Kerosenes
+  // INSTALL-larp.txt, Abschnitt VODKA). Eigene Einstellungen, Outfits usw. liegen nicht in der Zip und bleiben beim
+  // Aktualisieren erhalten (der Ordner wird nur überschrieben, nicht ersetzt).
+  {
+    id: 'kerosene', name: 'Kerosene', by: 'ACDevkit',
+    web: 'https://github.com/ACDevkit/Kerosene',
+    api: 'https://api.github.com/repos/ACDevkit/Kerosene',
+    asset: (a) => /^Kerosene-.*-larp\.zip$/i.test(a.name),
+    root: ['mods', 'Kerosene.asi'],
+    parts: [
+      { from: ['mods', 'Kerosene.asi'], to: ['mods', 'Kerosene.asi'] },
+      { from: ['mods', 'ViceHook.dll'], to: ['mods', 'ViceHook.dll'] },
+      { from: ['mods', 'Kerosene'], to: ['mods', 'Kerosene'], dir: true },
+      { from: ['bin', 'xinput1_4.dll'], to: ['xinput1_4.dll'], loader: true },
+    ],
+    conflicts: [],
   },
 ];
 const modsDir = (dir) => path.join(cur(dir), 'mods');
 const modsOff = (dir) => path.join(dir, 'mods-off');
 const modsDb = (dir) => path.join(modsDir(dir), 'lqid-mods.json');
+const partOn = (dir, pt) => path.join(cur(dir), ...pt.to);
+const partOff = (dir, m, pt) => path.join(modsOff(dir), m.id, ...pt.to);
 function readModsDb(dir) { try { return JSON.parse(fs.readFileSync(modsDb(dir), 'utf8')); } catch { return {}; } }
 function writeModsDb(dir, db) { fs.mkdirSync(modsDir(dir), { recursive: true }); fs.writeFileSync(modsDb(dir), JSON.stringify(db, null, 2)); }
+// 1.16 legte einen ausgeschalteten Protagonist Swap flach nach mods-off\protagonist-swap.dll – einmal umräumen.
+function legacyOff(dir) {
+  const old = path.join(modsOff(dir), 'protagonist-swap.dll');
+  if (!fs.existsSync(old)) return;
+  const m = MODS[0], to = partOff(dir, m, m.parts[0]);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  if (!fs.existsSync(to)) fs.renameSync(old, to); else fs.rmSync(old, { force: true });
+}
 function modState(dir, m) {
-  const on = fs.existsSync(path.join(modsDir(dir), m.file)), off = fs.existsSync(path.join(modsOff(dir), m.file));
+  try { legacyOff(dir); } catch { /* egal */ }
+  const main = m.parts[0];
+  const on = fs.existsSync(partOn(dir, main)), off = fs.existsSync(partOff(dir, m, main));
   const v = readModsDb(dir)[m.id] || {};
   const conflicts = m.conflicts.filter((f) => fs.existsSync(path.join(modsDir(dir), f)));
   return { id: m.id, name: m.name, by: m.by, web: m.web, state: on ? 'on' : off ? 'off' : 'none', tag: v.tag || (on || off ? '?' : ''), date: v.date || '', conflicts };
@@ -773,7 +806,14 @@ ipcMain.handle('mods:check', async (_e, dir) => Promise.all(MODS.map(async (m) =
     return { ...st, ok: true, latest: latest ? { tag: latest.tag, name: latest.name, date: latest.date, size: latest.size, notes: latest.notes } : null, update };
   } catch (e) { return { ...st, ok: false, err: String(e.message || e) }; }
 })));
-// Installieren oder auf die neueste Version bringen. Ein deaktivierter Mod bleibt dabei deaktiviert.
+function findRoot(root, rel, depth = 0) {
+  if (fs.existsSync(path.join(root, ...rel))) return root;
+  if (depth > 3) return '';
+  for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) { const q = findRoot(path.join(root, d.name), rel, depth + 1); if (q) return q; }
+  return '';
+}
+// Installieren oder auf die neueste Version bringen. Ein ausgeschalteter Mod bleibt dabei ausgeschaltet. Eine fremde
+// Datei, die überschrieben würde (z. B. ein xinput1_4.dll eines anderen Mods), kommt vorher nach mods-off\_ersetzt.
 ipcMain.handle('mods:install', async (_e, dir, id) => {
   const m = MODS.find((x) => x.id === id);
   if (!m) return { ok: false };
@@ -795,36 +835,45 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
     const zip = path.join(tmp, 'mod.zip'); fs.writeFileSync(zip, buf);
     const x = await run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${psq(zip)} -DestinationPath ${psq(path.join(tmp, 'x'))} -Force`]);
     if (x.code !== 0) { send(ch, x.out || x.err || 'Expand-Archive'); return { ok: false, msg: M('fail') }; }
-    const findIn = (root, depth = 0) => {
-      const f = path.join(root, ...m.inZip);
-      if (fs.existsSync(f)) return f;
-      if (depth > 2) return '';
-      for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) { const q = findIn(path.join(root, d.name), depth + 1); if (q) return q; }
-      return '';
-    };
-    const src = findIn(path.join(tmp, 'x'));
-    if (!src) { send(ch, `✗ ${M('noExe', { f: m.inZip.join('\\') })}`); return { ok: false, msg: M('fail') }; }
-    const wasOff = !fs.existsSync(path.join(modsDir(dir), m.file)) && fs.existsSync(path.join(modsOff(dir), m.file));
-    const dest = wasOff ? modsOff(dir) : modsDir(dir);
-    fs.mkdirSync(dest, { recursive: true });
-    fs.copyFileSync(src, path.join(dest, m.file));
-    const db = readModsDb(dir); db[m.id] = { tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }; writeModsDb(dir, db);
-    send(ch, `✓ ${M('modDone', { m: m.name, tag: rel.tag, d: path.join(dest, m.file) })}`);
+    const root = findRoot(path.join(tmp, 'x'), m.root);
+    const missing = root ? m.parts.filter((pt) => !fs.existsSync(path.join(root, ...pt.from))) : m.parts;
+    if (missing.length) { send(ch, `✗ ${M('noExe', { f: missing.map((pt) => pt.from.join('\\')).join(', ') })}`); return { ok: false, msg: M('fail') }; }
+    const db = readModsDb(dir);
+    const off = modState(dir, m).state === 'off';
+    for (const pt of m.parts) {
+      const dest = off ? partOff(dir, m, pt) : partOn(dir, pt);
+      if (!off && !pt.dir && !db[m.id] && fs.existsSync(dest)) {
+        const keep = path.join(modsOff(dir), '_ersetzt', `${pt.to.join('_')}.${Date.now()}`);
+        fs.mkdirSync(path.dirname(keep), { recursive: true }); fs.renameSync(dest, keep);
+        send(ch, `! ${M('modReplaced', { f: pt.to.join('\\'), d: keep })}`);
+      }
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.cpSync(path.join(root, ...pt.from), dest, { recursive: true, force: true });
+    }
+    db[m.id] = { tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }; writeModsDb(dir, db);
+    const where = off ? path.join(modsOff(dir), m.id) : partOn(dir, m.parts[0]);
+    send(ch, `✓ ${M('modDone', { m: m.name, tag: rel.tag, d: where })}`);
     for (const f of modState(dir, m).conflicts) send(ch, `! ${M('modConflict', { f })}`);
-    return { ok: true, msg: M('modDone', { m: m.name, tag: rel.tag, d: path.join(dest, m.file) }) };
+    return { ok: true, msg: M('modDone', { m: m.name, tag: rel.tag, d: where }) };
   } catch (e) { send(ch, String(e)); return { ok: false, msg: M('fail') }; } finally {
     fs.rmSync(tmp, { recursive: true, force: true }); updating = false;
   }
 });
-// An/aus: die Datei zwischen mods und mods-off verschieben. Seine Einstellungen (protagonist-swap.ini) bleiben in mods.
+// An/aus: alle Teile zwischen current und mods-off\<id> verschieben. Einstellungen, die der Mod selbst anlegt
+// (protagonist-swap.ini, Kerosene\settings.ini …), bleiben dort, wo der Mod sie hat – bei Kerosene ziehen sie mit dem
+// Ordner mit.
 ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
   const m = MODS.find((x) => x.id === id);
   if (!m) return { ok: false };
   if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
-  const a = path.join(on ? modsOff(dir) : modsDir(dir), m.file), b = path.join(on ? modsDir(dir) : modsOff(dir), m.file);
-  if (!fs.existsSync(a)) return { ok: false, msg: M('fail') };
-  fs.mkdirSync(path.dirname(b), { recursive: true });
-  fs.rmSync(b, { force: true }); fs.renameSync(a, b);
+  const st = modState(dir, m).state;
+  if (st === 'none' || (st === 'on') === !!on) return { ok: false, msg: M('fail') };
+  for (const pt of m.parts) {
+    const a = on ? partOff(dir, m, pt) : partOn(dir, pt), b = on ? partOn(dir, pt) : partOff(dir, m, pt);
+    if (!fs.existsSync(a)) continue;
+    fs.mkdirSync(path.dirname(b), { recursive: true });
+    if (pt.dir && fs.existsSync(b)) { fs.cpSync(a, b, { recursive: true, force: true }); fs.rmSync(a, { recursive: true, force: true }); } else { fs.rmSync(b, { recursive: true, force: true }); fs.renameSync(a, b); }
+  }
   return { ok: true, msg: M(on ? 'modOn' : 'modOff', { m: m.name }) };
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });

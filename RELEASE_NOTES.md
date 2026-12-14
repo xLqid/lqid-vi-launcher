@@ -1,3 +1,14 @@
+## LQID VI Launcher 1.18.0
+
+- **New mod: Kerosene** (by ACDevkit), optional like every mod: a story-mode mod menu and trainer – spawn vehicles, peds and objects, teleport, wardrobe, mod shop, weather, Spooner, Sandbox and more. Under VODKA its menu opens with **F4**.
+- The launcher installs Kerosene's VODKA layout by itself: the loader `xinput1_4.dll` next to `vodka.exe`, and `ViceHook.dll`, `Kerosene.asi` and the `Kerosene` folder in `mods`. Updates keep Kerosene's own settings, outfits and saved vehicles; switching it off moves all its parts to `mods-off\kerosene`.
+- A mod can now consist of several files and folders. A file that would be overwritten and isn't from this launcher (for example another mod's `xinput1_4.dll`) is set aside in `mods-off\_ersetzt` first.
+- VODKA updates now also keep `xinput1_4.dll` next to `vodka.exe`.
+
+### Deutsch
+
+**Neuer Mod: Kerosene** (von ACDevkit), wie jeder Mod optional: Mod-Menü und Trainer für den Story-Modus – Fahrzeuge, Figuren und Objekte erzeugen, Teleport, Garderobe, Mod-Shop, Wetter, Spooner, Sandbox und mehr. Unter VODKA öffnet **F4** das Menü. Der Launcher legt den Lader `xinput1_4.dll` neben `vodka.exe` und den Rest in `mods`; beim Aktualisieren bleiben Kerosenes eigene Einstellungen, Outfits und gespeicherte Fahrzeuge erhalten. Ausschalten verschiebt alle Teile nach `mods-off\kerosene`, Einschalten holt sie zurück. VODKA-Updates behalten jetzt auch den Lader.
+
 ## LQID VI Launcher 1.17.0
 
 - **Same saves as VODKA's own launcher.** If `vodka-launcher.exe` has run on this PC, the launcher now uses its save and shader-cache folders, so both launchers play the same save and share one shader cache.
