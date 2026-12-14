@@ -395,3 +395,26 @@ body.running .play svg { fill: none; stroke: #fff; }
 .ver-src b { font-weight: 600; }
 .ver-src .ok { color: #3ee0b5; } .ver-src .bad { color: #ff8a7a; }
 
+
+/* Mods */
+.mod-card { padding: 16px 20px; }
+.mod-top { display: flex; align-items: flex-start; gap: 16px; }
+.mod-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--grad); display: grid; place-items: center; }
+.mod-ic svg { width: 24px; height: 24px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mod-main { flex: 1; min-width: 0; }
+.mod-name { font-size: 16px; font-weight: 700; }
+.mod-by { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.mod-desc { color: var(--text2, #c9c2d8); font-size: 13px; line-height: 1.5; margin-top: 8px; }
+.mod-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.mod-badge { font-size: 11px; font-weight: 700; letter-spacing: .5px; padding: 3px 9px; border-radius: 99px; background: var(--field); border: 1px solid var(--line2); color: var(--muted); white-space: nowrap; }
+.mod-badge.on { color: #052a2c; background: var(--teal); border-color: var(--teal); }
+.mod-badge.upd { color: #2a1a00; background: #ffb547; border-color: #ffb547; }
+.mod-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.mod-row .muted { font-size: 12px; }
+.mod-row .sp { flex: 1; }
+.mod-hint, .mod-warn, .mod-notes { margin-left: 60px; }
+.mod-hint { margin-top: 10px; }
+.mod-warn { margin-top: 10px; font-size: 12px; color: #ffb547; }
+.mod-notes { margin-top: 10px; }
+.mod-notes summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+#modsLog { min-height: 90px; }

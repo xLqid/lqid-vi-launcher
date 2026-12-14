@@ -21,6 +21,8 @@ A free Windows launcher for GTA VI on PC. It isn't tied to one project: it alway
   - **Your stuff stays**: saves, shader cache, runtimes, controls, mods and your settings move along with every update.
   - **Previous version**: an update runs worse? Go back to the one before with one click.
   - **Sources**: [GitHub](https://github.com/skuza-oss/vodka/releases), falling back to the [GTA HUB mirror](https://git.gtahub.st/skuza/vodka).
+- **Mods** (optional): a page of its own where each mod is installed, updated and switched on or off with one click. Nothing is installed unless you click it. Mods go into the `mods` folder next to `vodka.exe` and stay through VODKA updates; a mod that is switched off is moved to `mods-off`, so switching it on again needs no download. Downloads are checked against the release's SHA-256.
+  - [Protagonist Swap Mod](https://github.com/Sweet-Victory/protagonist-swap-mod) by Sweet-Victory: play any story character in place of Lucia or Jason (F5 in game).
 - **Install**: downloads `vodka-win64.zip`, then its runtimes through VODKA's own `get-runtimes.ps1` (D3D12 Agility SDK, DLSS, DLSS Ray Reconstruction, Streamline, FSR, SDL3; pinned SHA-256 and signatures), and sets the NVIDIA driver profile (`vodka.exe nvprofile`). Or install from a zip you downloaded yourself.
 - **Earlier projects**: the launcher started with Darner, CNF, GIMZZY and LarpCity. **Coming from LarpCity** (supported up to launcher 1.14): an old LarpCity folder still supplies the game folder, and its saves are taken over if VODKA has none yet. The old folder itself stays untouched.
 - **Launcher updates**: the launcher checks this repository for new releases and updates itself after asking.
@@ -29,8 +31,8 @@ A free Windows launcher for GTA VI on PC. It isn't tied to one project: it alway
 | Settings | Updates |
 |---|---|
 | ![Settings](docs/settings.png) | ![Updates](docs/updates.png) |
-| **Install VODKA** | |
-| ![Install](docs/install.png) | |
+| **Mods** | **Install VODKA** |
+| ![Mods](docs/mods.png) | ![Install](docs/install.png) |
 
 ## Getting started
 
@@ -53,7 +55,7 @@ npm run dist       # build dist/LQID-VI-Launcher.exe
 
 [GPL-3.0](LICENSE). Free to use, share and change; changed versions you share must stay open source.
 
-This project is not affiliated with Rockstar Games, Take-Two Interactive, or the authors of VODKA or any other project it has run.
+This project is not affiliated with Rockstar Games, Take-Two Interactive, or the authors of VODKA, of the mods it offers, or of any other project it has run.
 
 ---
 
@@ -61,7 +63,7 @@ This project is not affiliated with Rockstar Games, Take-Two Interactive, or the
 
 Kostenloser Windows-Launcher für GTA VI auf dem PC. Er legt sich nicht auf ein Projekt fest, sondern nimmt immer das, was gerade am besten läuft, und wechselt, wenn ein besseres kommt. **Zurzeit ist das VODKA.** Mit dabei: Spielen mit einem Klick, Start- und Bild-Einstellungen, Updates, die der Launcher selbst holt (er fragt vorher und zeigt die Änderungen, prüft SHA-256, behält die **„Vorherige Version“**), und Installation mit einem Klick samt Laufzeitdateien (D3D12 Agility SDK, DLSS, Streamline, FSR, SDL3). Spielstände, Shader-Cache, Laufzeitdateien, Steuerung und Einstellungen bleiben bei jedem Update erhalten.
 
-VODKA kommt von GitHub (skuza-oss/vodka, Spiegel auf GTA HUB). Die Bild-Einstellungen stehen in VODKAs eigener settings.ini, dieselbe wie im Spiel unter F10; die Steuerung ist VODKAs eigene (F10 → Steuerung). LarpCity unterstützt der Launcher seit 1.15 nicht mehr; ein alter LarpCity-Ordner liefert nur noch Spielordner und Spielstände für den Umstieg.
+VODKA kommt von GitHub (skuza-oss/vodka, Spiegel auf GTA HUB). Unter **Mods** lassen sich optionale Mods einzeln installieren, aktualisieren und an- oder ausschalten (zurzeit der Protagonist Swap Mod: jede Story-Figur statt Lucia oder Jason spielen); ohne deinen Klick wird nichts installiert. Die Bild-Einstellungen stehen in VODKAs eigener settings.ini, dieselbe wie im Spiel unter F10; die Steuerung ist VODKAs eigene (F10 → Steuerung). LarpCity unterstützt der Launcher seit 1.15 nicht mehr; ein alter LarpCity-Ordner liefert nur noch Spielordner und Spielstände für den Umstieg.
 
 **Keine Spieldateien enthalten**: du brauchst deine eigene, legal erworbene Kopie.
 

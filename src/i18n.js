@@ -1,6 +1,13 @@
 // LQID VI Launcher – Übersetzungen (Deutsch / English)
 const I18N = {
   de: {
+    'nav.mods': 'Mods', 'mods.title': 'Mods', 'mods.noLog': 'Noch nichts ausgeführt.',
+    'mods.sub': 'Optionale Erweiterungen für VODKA. Nichts wird ohne deinen Klick installiert; jeder Mod lässt sich einzeln an- und ausschalten. Die Mods liegen im Ordner „mods“ neben vodka.exe und bleiben bei VODKA-Updates erhalten.',
+    'mods.folder': 'mods-Ordner', 'mods.by': 'von {a} · GitHub', 'mods.on': 'AN', 'mods.off': 'AUS', 'mods.notInst': 'NICHT INSTALLIERT', 'mods.updBadge': 'UPDATE',
+    'mods.installed': 'Installiert: {v}', 'mods.latest': 'Neueste Version: {v}', 'mods.newer': 'neu: {v}',
+    'mods.install': 'Installieren', 'mods.update': 'Aktualisieren', 'mods.turnOn': 'Einschalten', 'mods.turnOff': 'Ausschalten', 'mods.page': 'Seite',
+    'mods.whatsNew': 'Was ist neu in {v}?', 'mods.conflict': '{f} liegt auch im mods-Ordner – die beiden Mods vertragen sich nicht, einen davon entfernen.',
+    'mods.offline': 'GitHub gerade nicht erreichbar – Version nicht geprüft.', 'mods.none': 'Keine Mods verfügbar.', 'mods.offQ': '{m} ausschalten?',
     'nav.play': 'Spielen', 'nav.gfx': 'Einstellungen', 'nav.upd': 'Updates', 'nav.paths': 'Pfade', 'nav.inst': '{p} installieren', 'nav.lang': 'Sprache',
     'win.min': 'Minimieren', 'win.max': 'Maximieren', 'win.close': 'Beenden',
     'sys.title': 'SYSTEM', 'sys.hags': 'GPU-Planung', 'sys.dlss': 'DLSS-Dateien', 'sys.built': '{p} installiert', 'sys.game': 'Spiel gefunden', 'sys.ver': 'Version …',
@@ -44,6 +51,13 @@ const I18N = {
   },
 
   en: {
+    'nav.mods': 'Mods', 'mods.title': 'Mods', 'mods.noLog': 'Nothing run yet.',
+    'mods.sub': 'Optional add-ons for VODKA. Nothing is installed without your click; each mod can be switched on and off on its own. Mods live in the “mods” folder next to vodka.exe and stay through VODKA updates.',
+    'mods.folder': 'mods folder', 'mods.by': 'by {a} · GitHub', 'mods.on': 'ON', 'mods.off': 'OFF', 'mods.notInst': 'NOT INSTALLED', 'mods.updBadge': 'UPDATE',
+    'mods.installed': 'Installed: {v}', 'mods.latest': 'Latest version: {v}', 'mods.newer': 'new: {v}',
+    'mods.install': 'Install', 'mods.update': 'Update', 'mods.turnOn': 'Switch on', 'mods.turnOff': 'Switch off', 'mods.page': 'Page',
+    'mods.whatsNew': 'What’s new in {v}?', 'mods.conflict': '{f} is in the mods folder too – the two mods don’t go together, remove one of them.',
+    'mods.offline': 'GitHub not reachable right now – version not checked.', 'mods.none': 'No mods available.', 'mods.offQ': 'Switch off {m}?',
     'nav.play': 'Play', 'nav.gfx': 'Settings', 'nav.upd': 'Updates', 'nav.paths': 'Paths', 'nav.inst': 'Install {p}', 'nav.lang': 'Language',
     'win.min': 'Minimize', 'win.max': 'Maximize', 'win.close': 'Quit',
     'sys.title': 'SYSTEM', 'sys.hags': 'GPU scheduling', 'sys.dlss': 'DLSS files', 'sys.built': '{p} installed', 'sys.game': 'Game found', 'sys.ver': 'Version …',

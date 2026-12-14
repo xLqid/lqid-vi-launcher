@@ -1,3 +1,13 @@
+## LQID VI Launcher 1.16.0
+
+- **New: Mods.** A page of its own in the sidebar for optional mods. Each mod is installed, updated and switched on or off on its own; nothing is installed unless you click it. A dot shows when a mod has an update, with what's new.
+- **Protagonist Swap Mod** (by Sweet-Victory) is the first: play any story character in place of Lucia or Jason, with its own menu on F5 in game.
+- Mods live in the `mods` folder next to `vodka.exe` and stay through VODKA updates. Switching a mod off moves it to `mods-off`; switching it on again needs no download. Its settings stay. Downloads are checked against the release's SHA-256, and a warning shows if a mod that doesn't go with it is in the folder too.
+
+### Deutsch
+
+**Neu: Mods.** Eine eigene Seite links für optionale Mods. Jeder Mod lässt sich einzeln installieren, aktualisieren und an- oder ausschalten; ohne deinen Klick wird nichts installiert. Ein Punkt zeigt, wenn ein Mod ein Update hat, mit den Neuerungen. Als Erstes dabei: der **Protagonist Swap Mod** von Sweet-Victory – jede Story-Figur statt Lucia oder Jason spielen, Menü im Spiel mit F5. Die Mods liegen im Ordner „mods“ neben vodka.exe und bleiben bei VODKA-Updates erhalten; Ausschalten verschiebt sie nach „mods-off“, Einschalten holt sie ohne neuen Download zurück.
+
 ## LQID VI Launcher 1.15.0
 
 - **VODKA only.** LarpCity is no longer part of the launcher; the project switch is gone. Everything (play, settings, updates, previous version, install) is for VODKA.

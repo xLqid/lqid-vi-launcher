@@ -89,6 +89,12 @@ const MSG = {
   rtFail:    ['Laufzeitdateien nicht vollständig – siehe Protokoll (später erneut über „Prüfen & reparieren“).', 'Runtimes incomplete – see the log (retry later via “Check & repair”).'],
   noRt:      ['VODKAs Laufzeitdateien fehlen (D3D12 Agility SDK) – unter „VODKA installieren“ auf „Prüfen & reparieren“.', 'VODKA’s runtimes are missing (D3D12 Agility SDK) – use “Check & repair” under “Install VODKA”.'],
   gameUse:   ['Spielordner: {d}', 'Game folder: {d}'],
+  modNoRel:  ['Kein Release von {m} mit Paket gefunden.', 'No {m} release with a package found.'],
+  modDl:     ['{m} {tag} herunterladen ({mb} MB, GitHub) …', 'Downloading {m} {tag} ({mb} MB, GitHub) …'],
+  modDone:   ['{m} {tag} ist installiert: {d}', '{m} {tag} is installed: {d}'],
+  modConflict:['{f} liegt auch im mods-Ordner – die beiden Mods vertragen sich nicht, einen davon entfernen.', '{f} is in the mods folder too – the two mods don’t go together, remove one of them.'],
+  modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
+  modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   saves:     ['Spielstände von {from} übernommen (vorherige gesichert: {bak}).', 'Saves taken over from {from} (previous ones backed up: {bak}).'],
 };
 const M = (k, v = {}) => MSG[k][LANG === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (_, n) => (n in v ? v[n] : `{${n}}`));
@@ -670,4 +676,104 @@ ipcMain.handle('inst:zip', async (_e, p, dir) => {
   } finally { updating = false; }
 });
 
-module.exports = { pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+// ------------------------------------------------------------ Mods (optional, je Mod einzeln)
+// Nichts wird ohne den Nutzer installiert. Ein Mod ist eine Datei, die VODKA aus dem Ordner „mods“ neben vodka.exe
+// lädt (current\mods – zieht bei VODKA-Updates mit um). Paket aus den GitHub-Releases des Mods, SHA-256 aus dem
+// Digest des Anhangs geprüft. Deaktivieren verschiebt die Datei nach <VODKA-Ordner>\mods-off (dort lädt VODKA nichts),
+// Aktivieren holt sie ohne neuen Download zurück. Installierte Versionen stehen in mods\lqid-mods.json.
+const MODS = [
+  {
+    id: 'protagonist-swap', name: 'Protagonist Swap Mod', by: 'Sweet-Victory',
+    web: 'https://github.com/Sweet-Victory/protagonist-swap-mod',
+    api: 'https://api.github.com/repos/Sweet-Victory/protagonist-swap-mod',
+    asset: (a) => /^ProtagonistSwapMod.*\.zip$/i.test(a.name),
+    inZip: ['for-VODKA', 'protagonist-swap.dll'], file: 'protagonist-swap.dll',
+    conflicts: ['vicki-mod.dll', 'vicky-swap.dll'],
+  },
+];
+const modsDir = (dir) => path.join(cur(dir), 'mods');
+const modsOff = (dir) => path.join(dir, 'mods-off');
+const modsDb = (dir) => path.join(modsDir(dir), 'lqid-mods.json');
+function readModsDb(dir) { try { return JSON.parse(fs.readFileSync(modsDb(dir), 'utf8')); } catch { return {}; } }
+function writeModsDb(dir, db) { fs.mkdirSync(modsDir(dir), { recursive: true }); fs.writeFileSync(modsDb(dir), JSON.stringify(db, null, 2)); }
+function modState(dir, m) {
+  const on = fs.existsSync(path.join(modsDir(dir), m.file)), off = fs.existsSync(path.join(modsOff(dir), m.file));
+  const v = readModsDb(dir)[m.id] || {};
+  const conflicts = m.conflicts.filter((f) => fs.existsSync(path.join(modsDir(dir), f)));
+  return { id: m.id, name: m.name, by: m.by, web: m.web, state: on ? 'on' : off ? 'off' : 'none', tag: v.tag || (on || off ? '?' : ''), date: v.date || '', conflicts };
+}
+async function modReleases(m) {
+  const r = await fetch(`${m.api}/releases?per_page=20`, { headers: { ...UA, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`GitHub ${r.status}`);
+  const pre = wantPre();
+  return (await r.json()).filter((x) => !x.draft && (pre || !x.prerelease)).map((x) => {
+    const a = (x.assets || []).find((f) => m.asset(f) && f.size > 0);
+    return a && { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha: (a.digest || '').replace(/^sha256:/i, ''), notes: String(x.body || '').slice(0, 6000) };
+  }).filter(Boolean).sort((q, w) => new Date(w.date) - new Date(q.date));
+}
+ipcMain.handle('mods:list', (_e, dir) => MODS.map((m) => modState(dir, m)));
+ipcMain.handle('mods:check', async (_e, dir) => Promise.all(MODS.map(async (m) => {
+  const st = modState(dir, m);
+  try {
+    const list = await modReleases(m), latest = list[0];
+    const update = !!(latest && st.state !== 'none' && st.tag !== latest.tag);
+    return { ...st, ok: true, latest: latest ? { tag: latest.tag, name: latest.name, date: latest.date, size: latest.size, notes: latest.notes } : null, update };
+  } catch (e) { return { ...st, ok: false, err: String(e.message || e) }; }
+})));
+// Installieren oder auf die neueste Version bringen. Ein deaktivierter Mod bleibt dabei deaktiviert.
+ipcMain.handle('mods:install', async (_e, dir, id) => {
+  const m = MODS.find((x) => x.id === id);
+  if (!m) return { ok: false };
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  if (!fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
+  updating = true;
+  const ch = 'mods:log', tmp = path.join(dir, 'mod.tmp');
+  try {
+    const rel = (await modReleases(m))[0];
+    if (!rel) { send(ch, `✗ ${M('modNoRel', { m: m.name })}`); return { ok: false, msg: M('modNoRel', { m: m.name }) }; }
+    send(ch, `▸ ${M('modDl', { m: m.name, tag: rel.tag, mb: (rel.size / 1048576).toFixed(1) })}`);
+    const r = await fetch(rel.url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
+    if (!r.ok) throw new Error(`Download ${r.status}`);
+    const buf = Buffer.from(await r.arrayBuffer());
+    const got = crypto.createHash('sha256').update(buf).digest('hex');
+    if (rel.sha && rel.sha.toLowerCase() !== got) { send(ch, `✗ ${M('shaBad')}`); return { ok: false, msg: M('shaBad') }; }
+    send(ch, rel.sha ? `✓ ${M('sha')}` : `! ${M('noSha')}`);
+    fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+    const zip = path.join(tmp, 'mod.zip'); fs.writeFileSync(zip, buf);
+    const x = await run('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -LiteralPath ${psq(zip)} -DestinationPath ${psq(path.join(tmp, 'x'))} -Force`]);
+    if (x.code !== 0) { send(ch, x.out || x.err || 'Expand-Archive'); return { ok: false, msg: M('fail') }; }
+    const findIn = (root, depth = 0) => {
+      const f = path.join(root, ...m.inZip);
+      if (fs.existsSync(f)) return f;
+      if (depth > 2) return '';
+      for (const d of fs.readdirSync(root, { withFileTypes: true })) if (d.isDirectory()) { const q = findIn(path.join(root, d.name), depth + 1); if (q) return q; }
+      return '';
+    };
+    const src = findIn(path.join(tmp, 'x'));
+    if (!src) { send(ch, `✗ ${M('noExe', { f: m.inZip.join('\\') })}`); return { ok: false, msg: M('fail') }; }
+    const wasOff = !fs.existsSync(path.join(modsDir(dir), m.file)) && fs.existsSync(path.join(modsOff(dir), m.file));
+    const dest = wasOff ? modsOff(dir) : modsDir(dir);
+    fs.mkdirSync(dest, { recursive: true });
+    fs.copyFileSync(src, path.join(dest, m.file));
+    const db = readModsDb(dir); db[m.id] = { tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }; writeModsDb(dir, db);
+    send(ch, `✓ ${M('modDone', { m: m.name, tag: rel.tag, d: path.join(dest, m.file) })}`);
+    for (const f of modState(dir, m).conflicts) send(ch, `! ${M('modConflict', { f })}`);
+    return { ok: true, msg: M('modDone', { m: m.name, tag: rel.tag, d: path.join(dest, m.file) }) };
+  } catch (e) { send(ch, String(e)); return { ok: false, msg: M('fail') }; } finally {
+    fs.rmSync(tmp, { recursive: true, force: true }); updating = false;
+  }
+});
+// An/aus: die Datei zwischen mods und mods-off verschieben. Seine Einstellungen (protagonist-swap.ini) bleiben in mods.
+ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
+  const m = MODS.find((x) => x.id === id);
+  if (!m) return { ok: false };
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  const a = path.join(on ? modsOff(dir) : modsDir(dir), m.file), b = path.join(on ? modsDir(dir) : modsOff(dir), m.file);
+  if (!fs.existsSync(a)) return { ok: false, msg: M('fail') };
+  fs.mkdirSync(path.dirname(b), { recursive: true });
+  fs.rmSync(b, { force: true }); fs.renameSync(a, b);
+  return { ok: true, msg: M(on ? 'modOn' : 'modOff', { m: m.name }) };
+});
+ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
+
+module.exports = { MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

@@ -63,7 +63,7 @@ function setLang(lang, persist = true) {
   buildControls(); renderSettings(); syncControls();
   $('#playLabel').textContent = running ? t('play.stop') : t('play.play');
   if (upd) renderUpdates(); else renderTitleStatus();
-  renderInst(); renderSrc();
+  renderInst(); renderSrc(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -372,6 +372,7 @@ function setRunning(on) {
   running = on;
   document.body.classList.toggle('running', on);
   lockProj(on);
+  renderMods();
   $('#playLabel').textContent = on ? t('play.stop') : t('play.play');
   $('#btnPlay svg').innerHTML = on ? '<rect x="7" y="7" width="10" height="10" rx="1.5"/>' : '<path d="M8 5.5v13l10.5-6.5z"/>';
   renderTitleStatus();
@@ -445,6 +446,94 @@ $('#btnInstZip').onclick = () => instRun((dir) => window.vi.inst.zip(PROJECT, di
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
 window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst(); });
 
+// ------------------------------------------------------------ Mods (optional)
+// Jeder Mod einzeln: installieren, aktualisieren, an/aus. Nichts passiert ohne Klick; Updates werden nur angezeigt.
+const MOD_INFO = {
+  'protagonist-swap': {
+    desc: { de: 'Spiele jede Story-Figur anstelle von Lucia oder Jason: eigenes Gesicht, Körper, Haare und Outfits, Missionen und Zwischensequenzen bleiben. Alle 312 Figuren, eigenes Menü im Spiel mit F5.', en: 'Play any story character in place of Lucia or Jason: their own face, body, hair and outfits, with missions and cutscenes unchanged. All 312 characters, its own in-game menu on F5.' },
+    hint: { de: 'Im Spiel: F5 öffnet das Menü des Mods (Xbox-Controller: RB + Steuerkreuz rechts). Nach einem Figurenwechsel einmal speichern und laden.', en: 'In game: F5 opens the mod’s menu (Xbox controller: RB + D-pad right). After changing character, save and load once.' },
+    off: { de: 'Ein Spielstand als andere Figur behält deren Kleidung. Vor dem Ausschalten im Spiel: F5 → Mod auf AUS, speichern, laden, Lucia und Jason je einmal spielen, wieder speichern. Erst dann ausschalten.', en: 'A save made as another character keeps their clothes. Before switching off, in game: F5 → Mod OFF, save, load, play as Lucia and Jason once each, save again. Only then switch it off.' },
+  },
+};
+let mods = [];
+const L2 = (x) => (x ? x[LANG] ?? x.de : '');
+function renderMods() {
+  const busyNow = running || updating || installing;
+  $('#modList').innerHTML = mods.map((m) => {
+    const info = MOD_INFO[m.id] || {};
+    const badge = m.update ? `<span class="mod-badge upd">${esc(t('mods.updBadge'))}</span>`
+      : m.state === 'on' ? `<span class="mod-badge on">${esc(t('mods.on'))}</span>`
+        : m.state === 'off' ? `<span class="mod-badge">${esc(t('mods.off'))}</span>` : `<span class="mod-badge">${esc(t('mods.notInst'))}</span>`;
+    const ver = m.state === 'none' ? (m.latest ? t('mods.latest', { v: m.latest.tag }) : '')
+      : `${t('mods.installed', { v: m.tag })}${m.update && m.latest ? ` · ${t('mods.newer', { v: m.latest.tag })}` : ''}`;
+    const btns = m.state === 'none'
+      ? `<button class="btn primary" data-mod-inst="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.install'))}</button>`
+      : `${m.update ? `<button class="btn primary" data-mod-inst="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.update'))}</button>` : ''}
+         <button class="btn ghost" data-mod-tog="${m.id}" data-on="${m.state === 'on' ? 0 : 1}" ${busyNow ? 'disabled' : ''}>${esc(t(m.state === 'on' ? 'mods.turnOff' : 'mods.turnOn'))}</button>`;
+    const notes = m.update && m.latest?.notes ? `<details class="mod-notes"><summary>${esc(t('mods.whatsNew', { v: m.latest.tag }))}</summary><div class="notes">${notesHtml(m.latest.notes, 25)}</div></details>` : '';
+    const warn = (m.conflicts || []).map((f) => `<div class="mod-warn">⚠ ${esc(t('mods.conflict', { f }))}</div>`).join('') + (m.ok === false ? `<div class="mod-warn">${esc(t('mods.offline'))}</div>` : '');
+    return `<div class="card mod-card">
+      <div class="mod-top">
+        <div class="mod-ic"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 7.5h4.5M18.5 5.5l2 2-2 2M20.5 15.5H16M18 13.5l-2 2 2 2"/></svg></div>
+        <div class="mod-main">
+          <div class="mod-name">${esc(m.name)}</div>
+          <div class="mod-by">${esc(t('mods.by', { a: m.by }))}</div>
+          <div class="mod-desc">${esc(L2(info.desc))}</div>
+        </div>
+        <div class="mod-side">${badge}</div>
+      </div>
+      ${m.state === 'on' && info.hint ? `<div class="mod-desc mod-hint">${esc(L2(info.hint))}</div>` : ''}
+      ${warn}${notes}
+      <div class="mod-row">
+        <span class="muted">${esc(ver)}</span><span class="sp"></span>
+        <button class="btn ghost" data-mod-web="${esc(m.web)}">${esc(t('mods.page'))}</button>
+        ${btns}
+      </div>
+    </div>`;
+  }).join('') || `<div class="card"><div class="muted" style="padding:14px 0">${esc(t('mods.none'))}</div></div>`;
+  $$('[data-mod-web]').forEach((b) => (b.onclick = () => window.vi.upd.open(b.dataset.modWeb)));
+  $$('[data-mod-inst]').forEach((b) => (b.onclick = () => modInstall(b.dataset.modInst)));
+  $$('[data-mod-tog]').forEach((b) => (b.onclick = () => modToggle(b.dataset.modTog, b.dataset.on === '1')));
+  $('#navModsDot').classList.toggle('on', mods.some((m) => m.update));
+}
+async function loadMods(online = false) {
+  const dir = pdir();
+  const list = await window.vi.mods.list(dir);
+  const prev = Object.fromEntries(mods.map((m) => [m.id, m]));
+  mods = list.map((m) => ({ ...prev[m.id], ...m, update: prev[m.id]?.latest ? m.state !== 'none' && m.tag !== prev[m.id].latest.tag : false }));
+  renderMods();
+  if (!online) return;
+  $('#btnModsCheck').disabled = true;
+  mods = await window.vi.mods.check(dir);
+  $('#btnModsCheck').disabled = false;
+  renderMods();
+}
+async function modInstall(id) {
+  if (running) return toast(t('msg.closeGame'), 'err');
+  const log = $('#modsLog'); if (log.dataset.fresh !== '0') { log.innerHTML = ''; log.dataset.fresh = '0'; }
+  installing = true; renderMods(); renderTitleStatus();
+  const r = await window.vi.mods.install(pdir(), id);
+  installing = false;
+  if (r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+  await loadMods(true);
+  renderTitleStatus();
+}
+async function modToggle(id, on) {
+  if (running) return toast(t('msg.closeGame'), 'err');
+  const info = MOD_INFO[id] || {};
+  if (!on && info.off) {
+    const m = mods.find((x) => x.id === id);
+    const yes = await ask({ kicker: t('mods.title'), title: t('mods.offQ', { m: m?.name || id }), text: L2(info.off), yes: t('mods.turnOff'), no: t('dlg.later') });
+    if (!yes) return;
+  }
+  const r = await window.vi.mods.toggle(pdir(), id, on);
+  if (r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+  await loadMods();
+}
+window.vi.on('mods:log', (l) => appendLog($('#modsLog'), l));
+$('#btnModsCheck').onclick = () => loadMods(true);
+$('#btnModsFolder').onclick = () => window.vi.mods.open(pdir());
+
 // ------------------------------------------------------------ Projekt (nur noch VODKA; bis 1.14 auch LarpCity)
 function lockProj() { /* kein Umschalter mehr */ }
 function applyProject() {
@@ -505,6 +594,9 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   await refreshSystem();
   setTimeout(() => checkUpdates(), 800);
   setInterval(() => checkUpdates(), 30 * 60 * 1000);
+  loadMods();
+  setTimeout(() => loadMods(true), 4000);
+  setInterval(() => loadMods(true), 30 * 60 * 1000);
   setTimeout(() => checkSelf(), 2500);
   setInterval(() => checkSelf(), 6 * 3600e3);
   window.addEventListener('focus', () => { refreshSystem(); loadMenu(); });

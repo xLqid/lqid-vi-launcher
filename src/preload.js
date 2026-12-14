@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('vi', {
   inst: { check: (p, d, c) => ipcRenderer.invoke('inst:check', p, d, c), run: (p, d, c) => ipcRenderer.invoke('inst:run', p, d, c), zip: (p, d) => ipcRenderer.invoke('inst:zip', p, d) },
   game: { play: (c) => ipcRenderer.invoke('game:play', c), stop: () => ipcRenderer.invoke('game:stop') },
   self: { check: () => ipcRenderer.invoke('self:check'), install: () => ipcRenderer.invoke('self:install'), page: () => ipcRenderer.invoke('self:page') },
+  mods: { list: (d) => ipcRenderer.invoke('mods:list', d), check: (d) => ipcRenderer.invoke('mods:check', d), install: (d, id) => ipcRenderer.invoke('mods:install', d, id), toggle: (d, id, on) => ipcRenderer.invoke('mods:toggle', d, id, on), open: (d) => ipcRenderer.send('mods:open', d) },
   upd: { check: (p, dir) => ipcRenderer.invoke('upd:check', p, dir), run: (p, dir) => ipcRenderer.invoke('upd:run', p, dir), open: (u) => ipcRenderer.send('sys:open', u), history: (p, dir) => ipcRenderer.invoke('upd:history', p, dir), rollback: (p, dir) => ipcRenderer.invoke('upd:rollback', p, dir) },
   on: (ch, fn) => ipcRenderer.on(ch, (_e, d) => fn(d)),
 });
