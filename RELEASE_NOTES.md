@@ -1,3 +1,11 @@
+## LQID VI Launcher 1.19.1
+
+- **Same controls in both launchers:** VODKA's own launcher could switch to a different key-binding file (for example a fresh default `bindings.ini` in the game folder), so the game controlled differently depending on which launcher started it. This launcher now keeps VODKA's launcher pointed at the same `bindings.ini` it uses (beside `vodka.exe`; it moves along with VODKA updates). It checks this when it starts, before every game start and whenever VODKA's launcher saves its settings. Key changes made in either launcher or in the game's F10 menu now apply to both.
+
+### Deutsch
+
+**Gleiche Steuerung in beiden Launchern:** VODKAs eigener Launcher konnte auf eine andere Belegungsdatei umschalten (z. B. eine frische Standard-`bindings.ini` im Spielordner), dann war die Steuerung je nach Launcher anders. Dieser Launcher hält VODKAs Launcher jetzt auf derselben `bindings.ini` wie er selbst (neben `vodka.exe`, zieht bei VODKA-Updates mit). Geprüft beim Start, vor jedem Spielstart und sobald VODKAs Launcher seine Einstellungen speichert. Tastenänderungen in einem der beiden Launcher oder im F10-Menü des Spiels gelten damit für beide.
+
 ## LQID VI Launcher 1.19.0
 
 - **Remove mods completely:** every installed mod now has a **Remove** button on the Mods page. After you confirm, it deletes all of the mod's files everywhere: switched on (`mods` beside `vodka.exe`), switched off (`mods-off`), in the previous VODKA version (so “Back to previous version” can't bring it back), in the extra mods folder of VODKA's own launcher, plus the settings and logs the mod created itself. VODKA's own launcher no longer lists it afterwards either.

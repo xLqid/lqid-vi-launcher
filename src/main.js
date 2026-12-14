@@ -99,6 +99,7 @@ const MSG = {
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   modRemoving: ['{m} wird entfernt …', 'Removing {m} …'],
+  bindPinned: ['Steuerung: VODKAs eigener Launcher nutzt jetzt dieselbe Tastenbelegung wie dieser ({f}).', 'Controls: VODKA’s own launcher now uses the same key bindings as this one ({f}).'],
   modDel:    ['gelöscht: {f}', 'deleted: {f}'],
   modKept:   ['{f} bleibt – {a} braucht die Datei noch.', '{f} stays – {a} still needs it.'],
   modRestored: ['vorherige Datei zurückgeholt: {f}', 'previous file restored: {f}'],
@@ -148,7 +149,7 @@ function createWindow() {
   win.on('maximize', () => send('win:state', { max: true }));
   win.on('unmaximize', () => send('win:state', { max: false }));
 }
-app.whenReady().then(createWindow);
+app.whenReady().then(() => { createWindow(); setTimeout(() => { try { watchBindings(); } catch { /* egal */ } }, 1500); });
 app.on('window-all-closed', () => app.quit());
 
 ipcMain.on('lang', (_e, l) => { LANG = l === 'en' ? 'en' : 'de'; });
@@ -266,6 +267,35 @@ function vodkaLauncherPaths() {
   const p = (c && c.paths) || {};
   return { data: p.dataDir || path.join(vlBase(), 'data'), cache: p.cacheDir || path.join(vlBase(), 'cache'), mods: p.modsDir || '' };
 }
+// Steuerung: beide Launcher nutzen dieselbe Tastenbelegung, die bindings.ini neben vodka.exe (in current; sie zieht
+// bei VODKA-Updates mit, siehe KEEP). VODKAs eigener Launcher kann unter Einstellungen → Steuerung einen anderen Ort
+// wählen (paths.bindings) und legt dort eine frische Standard-Belegung an – dann wäre die Steuerung je nach Launcher
+// anders. Darum zeigt sein Eintrag immer auf diese Datei: geprüft beim Start dieses Launchers, vor jedem Spielstart und
+// sobald VODKAs Launcher seine Einstellungen speichert. Gibt es die eigene Datei noch nicht, wird seine übernommen.
+const bindingsFile = (dir) => path.join(cur(dir), 'bindings.ini');
+const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+function pinBindings(dir, ch = 'game:log') {
+  const f = path.join(vlBase(), 'launcher-config.json');
+  if (!dir || !fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return false;
+  let raw, c; try { raw = fs.readFileSync(f, 'utf8'); c = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { return false; }
+  const want = bindingsFile(dir), had = (c.paths && c.paths.bindings) || '';
+  if (had && samePath(had, want)) return false;
+  if (!fs.existsSync(want) && had && fs.existsSync(had)) { try { fs.copyFileSync(had, want); } catch { /* VODKA legt sonst eine an */ } }
+  c.paths = { ...(c.paths || {}), bindings: want };
+  try { fs.writeFileSync(f, (raw.startsWith('\uFEFF') ? '\uFEFF' : '') + JSON.stringify(c, null, 2)); } catch { return false; }
+  send(ch, `▸ ${M('bindPinned', { f: want })}`);
+  return true;
+}
+let bindWatch = '';
+function watchBindings() {
+  const dir = projDir(readCfg(), 'vodka');
+  try { pinBindings(dir); } catch { /* egal */ }
+  const f = path.join(vlBase(), 'launcher-config.json');
+  if (bindWatch === f) return;
+  if (bindWatch) fs.unwatchFile(bindWatch);
+  bindWatch = f;
+  fs.watchFile(f, { interval: 3000 }, () => { try { pinBindings(projDir(readCfg(), 'vodka')); } catch { /* egal */ } });
+}
 function dataDirsFor(dir) {
   const vl = vodkaLauncherPaths();
   return vl ? { ...vl, shared: true } : { data: path.join(dir, 'data'), cache: path.join(dir, 'cache'), shared: false };
@@ -378,6 +408,7 @@ function vodkaCommand(cfg) {
   if (!fs.existsSync(path.join(c, 'D3D12', 'D3D12Core.dll'))) return { ok: false, msg: M('noRt') };
   const set = readKv(settingsFile('vodka', dir));
   const { data, cache } = sharedSaves(dir, 'game:log');
+  try { pinBindings(dir); } catch { /* egal */ }
   fs.mkdirSync(path.join(data, '7952987A'), { recursive: true }); fs.mkdirSync(cache, { recursive: true });
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (VODKA_ENV.includes(k.toUpperCase())) delete env[k];
@@ -960,4 +991,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
