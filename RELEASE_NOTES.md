@@ -1,3 +1,13 @@
+## LQID VI Launcher 1.20.0
+
+- **Mod settings are kept:** Kerosene saves its menu settings, outfits, body shape, look and restore point in `mods\Kerosene` (`settings.ini`, `outfits.ini`, `bodyshape.ini`, `wear_look.ini`, `state.ini`, `restore_point.ini`, your own themes), the Protagonist Swap Mod in `protagonist-swap.ini`. These live in VODKA's `current` folder, which VODKA updates, “Back to previous version” and VODKA's own launcher replace. The launcher now also keeps a copy in `<VODKA folder>\mod-settings` and syncs both ways (the newer file wins, a missing one comes back): at launcher start, before and after every game, every few minutes, around VODKA updates and when a mod is installed, updated or switched. Mod updates never touch these files.
+- **Mods switched off in VODKA's own launcher** (renamed to `.disabled`) now show as OFF here instead of “not installed”. Switching on renames them back; an update keeps them off.
+- **Remove** also deletes the mod's settings copy and `.disabled` files.
+
+### Deutsch
+
+**Mod-Einstellungen bleiben erhalten:** Kerosene speichert Menü-Einstellungen, Outfits, Körperform, Look und Wiederherstellungspunkt in `mods\Kerosene` (`settings.ini`, `outfits.ini`, `bodyshape.ini`, `wear_look.ini`, `state.ini`, `restore_point.ini`, eigene Themes), der Protagonist Swap Mod in `protagonist-swap.ini`. Die liegen in VODKAs `current`-Ordner, den VODKA-Updates, „Zurück zur vorigen Version“ und VODKAs eigener Launcher austauschen. Der Launcher hält jetzt zusätzlich eine Kopie in `<VODKA-Ordner>\mod-settings` und gleicht in beide Richtungen ab (die neuere Datei gewinnt, eine fehlende kommt zurück): beim Start, vor und nach jedem Spiel, alle paar Minuten, rund um VODKA-Updates und beim Installieren, Aktualisieren oder Schalten eines Mods. Mod-Updates fassen diese Dateien nie an. In VODKAs Launcher ausgeschaltete Mods (`.disabled`) zeigt der Launcher jetzt als AUS statt „nicht installiert“; Einschalten benennt sie zurück, ein Update lässt sie aus. **Entfernen** löscht auch die Einstellungs-Kopie und `.disabled`-Dateien.
+
 ## LQID VI Launcher 1.19.2
 
 - **Jump back on Space:** since VODKA 0.7.2, older key-binding files without an `AutoPadLayout` line are read literally (VODKA's own launcher even writes `AutoPadLayout = 0` into them), which put jump on Shift instead of Space. The launcher now switches the shared `bindings.ini` back to the previous behaviour (`AutoPadLayout = 1`: Shift sprints, Space jumps) once. If you change that setting yourself later in F10 or in VODKA's launcher, your choice stays.
