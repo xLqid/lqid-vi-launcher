@@ -99,6 +99,7 @@ const MSG = {
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   modRemoving: ['{m} wird entfernt …', 'Removing {m} …'],
+  padFixed:  ['Steuerung: Springen wieder auf Leertaste, Rennen auf Shift (AutoPadLayout = 1, wie vor VODKA 0.7.2).', 'Controls: jump back on Space, sprint on Shift (AutoPadLayout = 1, as before VODKA 0.7.2).'],
   bindPinned: ['Steuerung: VODKAs eigener Launcher nutzt jetzt dieselbe Tastenbelegung wie dieser ({f}).', 'Controls: VODKA’s own launcher now uses the same key bindings as this one ({f}).'],
   modDel:    ['gelöscht: {f}', 'deleted: {f}'],
   modKept:   ['{f} bleibt – {a} braucht die Datei noch.', '{f} stays – {a} still needs it.'],
@@ -286,10 +287,26 @@ function pinBindings(dir, ch = 'game:log') {
   send(ch, `▸ ${M('bindPinned', { f: want })}`);
   return true;
 }
+// VODKA 0.7.2 liest ältere Belegungen ohne „AutoPadLayout“ wörtlich (AutoPadLayout = 0, sein Launcher schreibt das
+// beim Speichern sogar hinein). Dann landet Springen auf Shift statt Leertaste. Einmalig das alte Verhalten
+// (AutoPadLayout = 1) herstellen; <VODKA-Ordner>\.lqid-padlayout merkt es sich, eine spätere eigene Wahl bleibt.
+function padLayoutOnce(dir, ch = 'game:log') {
+  const mark = path.join(dir, '.lqid-padlayout'), f = bindingsFile(dir);
+  if (fs.existsSync(mark) || !fs.existsSync(f)) return false;
+  let s = fs.readFileSync(f, 'utf8');
+  const nl = s.includes('\r\n') ? '\r\n' : '\n';
+  let changed = false;
+  if (/^\s*AutoPadLayout\s*=\s*0\s*$/im.test(s)) { s = s.replace(/^(\s*AutoPadLayout\s*=\s*)0(\s*)$/im, '$11$2'); changed = true; }
+  else if (!/^\s*AutoPadLayout\s*=/im.test(s)) { s = s.replace(/\s*$/, '') + nl + 'AutoPadLayout = 1' + nl; changed = true; }
+  if (changed) { fs.writeFileSync(f, s); send(ch, `▸ ${M('padFixed')}`); }
+  fs.writeFileSync(mark, new Date().toISOString());
+  return changed;
+}
 let bindWatch = '';
 function watchBindings() {
   const dir = projDir(readCfg(), 'vodka');
   try { pinBindings(dir); } catch { /* egal */ }
+  try { padLayoutOnce(dir); } catch { /* egal */ }
   const f = path.join(vlBase(), 'launcher-config.json');
   if (bindWatch === f) return;
   if (bindWatch) fs.unwatchFile(bindWatch);
@@ -409,6 +426,7 @@ function vodkaCommand(cfg) {
   const set = readKv(settingsFile('vodka', dir));
   const { data, cache } = sharedSaves(dir, 'game:log');
   try { pinBindings(dir); } catch { /* egal */ }
+  try { padLayoutOnce(dir); } catch { /* egal */ }
   fs.mkdirSync(path.join(data, '7952987A'), { recursive: true }); fs.mkdirSync(cache, { recursive: true });
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (VODKA_ENV.includes(k.toUpperCase())) delete env[k];
@@ -991,4 +1009,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

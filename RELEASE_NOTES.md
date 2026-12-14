@@ -1,3 +1,11 @@
+## LQID VI Launcher 1.19.2
+
+- **Jump back on Space:** since VODKA 0.7.2, older key-binding files without an `AutoPadLayout` line are read literally (VODKA's own launcher even writes `AutoPadLayout = 0` into them), which put jump on Shift instead of Space. The launcher now switches the shared `bindings.ini` back to the previous behaviour (`AutoPadLayout = 1`: Shift sprints, Space jumps) once. If you change that setting yourself later in F10 or in VODKA's launcher, your choice stays.
+
+### Deutsch
+
+**Springen wieder auf Leertaste:** Seit VODKA 0.7.2 werden ältere Belegungen ohne `AutoPadLayout`-Zeile wörtlich gelesen (VODKAs eigener Launcher schreibt sogar `AutoPadLayout = 0` hinein) – dadurch lag Springen auf Shift statt auf der Leertaste. Der Launcher stellt die gemeinsame `bindings.ini` einmalig auf das bisherige Verhalten zurück (`AutoPadLayout = 1`: Shift rennt, Leertaste springt). Änderst du die Einstellung später selbst in F10 oder in VODKAs Launcher, bleibt deine Wahl.
+
 ## LQID VI Launcher 1.19.1
 
 - **Same controls in both launchers:** VODKA's own launcher could switch to a different key-binding file (for example a fresh default `bindings.ini` in the game folder), so the game controlled differently depending on which launcher started it. This launcher now keeps VODKA's launcher pointed at the same `bindings.ini` it uses (beside `vodka.exe`; it moves along with VODKA updates). It checks this when it starts, before every game start and whenever VODKA's launcher saves its settings. Key changes made in either launcher or in the game's F10 menu now apply to both.
