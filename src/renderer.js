@@ -63,7 +63,7 @@ function setLang(lang, persist = true) {
   buildControls(); renderSettings(); syncControls();
   $('#playLabel').textContent = running ? t('play.stop') : t('play.play');
   if (upd) renderUpdates(); else renderTitleStatus();
-  renderInst(); renderSrc(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
+  renderInst(); renderSrc(); if (typeof renderSaves === 'function') renderSaves(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -446,6 +446,18 @@ $('#btnInstZip').onclick = () => instRun((dir) => window.vi.inst.zip(PROJECT, di
 window.vi.on('inst:log', (l) => appendLog($('#instLog'), l));
 window.vi.on('inst:step', ({ id, state }) => { istate[id] = state; renderInst(); });
 
+// ------------------------------------------------------------ Spielstände (gemeinsam mit VODKAs eigenem Launcher)
+let savesInfo = null;
+async function syncSaves() {
+  savesInfo = await window.vi.saves.sync(pdir());
+  renderSaves();
+}
+function renderSaves() {
+  if (!savesInfo) return;
+  $('#inSaves').value = savesInfo.data;
+  $('#savesHint').textContent = t(savesInfo.shared ? 'paths.savesShared' : 'paths.savesOwn');
+}
+
 // ------------------------------------------------------------ Mods (optional)
 // Jeder Mod einzeln: installieren, aktualisieren, an/aus. Nichts passiert ohne Klick; Updates werden nur angezeigt.
 const MOD_INFO = {
@@ -594,6 +606,7 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   await refreshSystem();
   setTimeout(() => checkUpdates(), 800);
   setInterval(() => checkUpdates(), 30 * 60 * 1000);
+  syncSaves();
   loadMods();
   setTimeout(() => loadMods(true), 4000);
   setInterval(() => loadMods(true), 30 * 60 * 1000);

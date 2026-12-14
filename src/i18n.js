@@ -2,6 +2,7 @@
 const I18N = {
   de: {
     'nav.mods': 'Mods', 'mods.title': 'Mods', 'mods.noLog': 'Noch nichts ausgeführt.',
+    'paths.saves': 'Spielstände', 'paths.savesShared': 'Derselbe Ort wie VODKAs eigener Launcher – beide spielen denselben Spielstand, mit demselben Shader-Cache.', 'paths.savesOwn': 'Im VODKA-Ordner. Sobald VODKAs eigener Launcher einmal lief, nutzen beide seinen Ort.',
     'mods.sub': 'Optionale Erweiterungen für VODKA. Nichts wird ohne deinen Klick installiert; jeder Mod lässt sich einzeln an- und ausschalten. Die Mods liegen im Ordner „mods“ neben vodka.exe und bleiben bei VODKA-Updates erhalten.',
     'mods.folder': 'mods-Ordner', 'mods.by': 'von {a} · GitHub', 'mods.on': 'AN', 'mods.off': 'AUS', 'mods.notInst': 'NICHT INSTALLIERT', 'mods.updBadge': 'UPDATE',
     'mods.installed': 'Installiert: {v}', 'mods.latest': 'Neueste Version: {v}', 'mods.newer': 'neu: {v}',
@@ -52,6 +53,7 @@ const I18N = {
 
   en: {
     'nav.mods': 'Mods', 'mods.title': 'Mods', 'mods.noLog': 'Nothing run yet.',
+    'paths.saves': 'Saves', 'paths.savesShared': 'The same place as VODKA’s own launcher – both play the same save, with the same shader cache.', 'paths.savesOwn': 'In the VODKA folder. Once VODKA’s own launcher has run, both use its place.',
     'mods.sub': 'Optional add-ons for VODKA. Nothing is installed without your click; each mod can be switched on and off on its own. Mods live in the “mods” folder next to vodka.exe and stay through VODKA updates.',
     'mods.folder': 'mods folder', 'mods.by': 'by {a} · GitHub', 'mods.on': 'ON', 'mods.off': 'OFF', 'mods.notInst': 'NOT INSTALLED', 'mods.updBadge': 'UPDATE',
     'mods.installed': 'Installed: {v}', 'mods.latest': 'Latest version: {v}', 'mods.newer': 'new: {v}',

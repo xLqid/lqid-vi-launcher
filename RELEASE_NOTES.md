@@ -1,3 +1,13 @@
+## LQID VI Launcher 1.17.0
+
+- **Same saves as VODKA's own launcher.** If `vodka-launcher.exe` has run on this PC, the launcher now uses its save and shader-cache folders, so both launchers play the same save and share one shader cache.
+- **VODKA's saves win on the switch**: if VODKA's own launcher already has saves, they are kept exactly as they are. This launcher's previous saves are copied to `save-backups` first and also stay in the VODKA folder. If VODKA's launcher has none yet, this launcher's saves move over. It happens once.
+- The **Paths** page shows where the saves are; the settings page now edits VODKA's shared `settings.ini`.
+
+### Deutsch
+
+**Dieselben Spielstände wie VODKAs eigener Launcher.** Lief `vodka-launcher.exe` schon auf dem PC, nutzt der Launcher jetzt dessen Spielstand- und Shader-Cache-Ordner – beide Launcher spielen denselben Spielstand. Beim Umstieg gelten VODKAs Spielstände unverändert; die bisherigen dieses Launchers werden vorher nach „save-backups“ kopiert und bleiben außerdem im VODKA-Ordner liegen. Unter **Pfade** steht, wo die Spielstände liegen.
+
 ## LQID VI Launcher 1.16.0
 
 - **New: Mods.** A page of its own in the sidebar for optional mods. Each mod is installed, updated and switched on or off on its own; nothing is installed unless you click it. A dot shows when a mod has an update, with what's new.

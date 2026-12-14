@@ -418,3 +418,5 @@ body.running .play svg { fill: none; stroke: #fff; }
 .mod-notes { margin-top: 10px; }
 .mod-notes summary { cursor: pointer; font-size: 12px; color: var(--muted); }
 #modsLog { min-height: 90px; }
+
+.fhint { color: var(--muted); font-size: 12px; margin-top: 6px; }

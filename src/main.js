@@ -95,6 +95,9 @@ const MSG = {
   modConflict:['{f} liegt auch im mods-Ordner – die beiden Mods vertragen sich nicht, einen davon entfernen.', '{f} is in the mods folder too – the two mods don’t go together, remove one of them.'],
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
+  sharedKeep:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – seine Spielstände gelten; die bisherigen dieses Launchers sind gesichert in {bak}.', 'Saves: shared with VODKA’s own launcher ({d}) – its saves are used; this launcher’s previous ones are backed up in {bak}.'],
+  sharedCopy:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – die bisherigen dieses Launchers sind jetzt dort (Sicherung: {bak}).', 'Saves: shared with VODKA’s own launcher ({d}) – this launcher’s previous ones are there now (backup: {bak}).'],
+  savesAt:   ['Spielstände: {d}', 'Saves: {d}'],
   saves:     ['Spielstände von {from} übernommen (vorherige gesichert: {bak}).', 'Saves taken over from {from} (previous ones backed up: {bak}).'],
 };
 const M = (k, v = {}) => MSG[k][LANG === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (_, n) => (n in v ? v[n] : `{${n}}`));
@@ -200,7 +203,7 @@ ipcMain.handle('img:load', (_e, p) => {
   } catch { return null; }
 });
 ipcMain.on('sys:graphics', () => shell.openExternal('ms-settings:display-advancedgraphics'));
-ipcMain.on('sys:logs', (_e, p, dir) => { const d = path.join(dir, 'data'); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
+ipcMain.on('sys:logs', (_e, p, dir) => { const d = dataDirsFor(dir).data; fs.mkdirSync(d, { recursive: true }); shell.openPath(d); });
 ipcMain.on('sys:folder', (_e, p) => shell.openPath(p));
 ipcMain.on('sys:open', (_e, url) => { if (/^https:\/\/(github\.com|git\.gtahub\.st)\//.test(url)) shell.openExternal(url); });
 ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
@@ -241,7 +244,55 @@ function writeKv(file, values) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, lines.join('\r\n') + '\r\n');
 }
-const vodkaIni = (dir) => path.join(dir, 'data', '7952987A', 'settings.ini');
+// ------------------------------------------------------------ Spielstände: derselbe Ort wie VODKAs eigener Launcher
+// vodka-launcher.exe merkt sich seinen Spielstand- und Cache-Ordner in %APPDATA%\app.skuza.vodka\launcher-config.json
+// (paths.dataDir / cacheDir; leer = data und cache daneben). Gibt es diese Datei, nimmt dieser Launcher genau dieselben
+// Ordner – beide Launcher spielen dann denselben Spielstand und nutzen denselben Shader-Cache. Ohne VODKAs Launcher
+// bleiben sie in <VODKA-Ordner>\data und \cache.
+const vlBase = () => path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'app.skuza.vodka');
+function vodkaLauncherPaths() {
+  let c;
+  try { c = JSON.parse(fs.readFileSync(path.join(vlBase(), 'launcher-config.json'), 'utf8').replace(/^﻿/, '')); } catch { return null; }
+  const p = (c && c.paths) || {};
+  return { data: p.dataDir || path.join(vlBase(), 'data'), cache: p.cacheDir || path.join(vlBase(), 'cache') };
+}
+function dataDirsFor(dir) {
+  const vl = vodkaLauncherPaths();
+  return vl ? { ...vl, shared: true } : { data: path.join(dir, 'data'), cache: path.join(dir, 'cache'), shared: false };
+}
+// Einmal beim Umstieg auf den gemeinsamen Ort: Hat VODKAs Launcher schon Spielstände, gelten SEINE (dort wurde
+// weitergespielt); die eigenen dieses Launchers werden vorher vollständig nach <Launcher-Daten>\save-backups kopiert
+// und bleiben außerdem in <VODKA-Ordner>\data liegen. Hat er keine, kommen die eigenen dorthin. Danach merkt sich
+// <VODKA-Ordner>\.lqid-shared-data den Ort, damit es nicht noch einmal passiert.
+function sharedSaves(dir, ch) {
+  const d = dataDirsFor(dir);
+  if (!d.shared) return d;
+  const marker = path.join(dir, '.lqid-shared-data');
+  let done = ''; try { done = fs.readFileSync(marker, 'utf8').trim(); } catch { /* erster Lauf */ }
+  if (done && path.resolve(done).toLowerCase() === path.resolve(d.data).toLowerCase()) return d;
+  const own = path.join(dir, 'data', '7952987A'), sh = path.join(d.data, '7952987A');
+  if (path.resolve(own).toLowerCase() !== path.resolve(sh).toLowerCase() && newest(path.join(own, 'saves'))) {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const bak = path.join(CFG_DIR, 'save-backups', `lqid-launcher-${stamp}`);
+    fs.mkdirSync(path.dirname(bak), { recursive: true });
+    fs.cpSync(own, bak, { recursive: true });
+    if (newest(path.join(sh, 'saves'))) send(ch, `✓ ${M('sharedKeep', { d: d.data, bak })}`);
+    else {
+      fs.mkdirSync(sh, { recursive: true });
+      for (const part of [...SAVE_PARTS, 'settings.ini']) if (fs.existsSync(path.join(own, part))) fs.cpSync(path.join(own, part), path.join(sh, part), { recursive: true });
+      send(ch, `✓ ${M('sharedCopy', { d: d.data, bak })}`);
+    }
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(marker, d.data);
+  return d;
+}
+ipcMain.handle('saves:sync', async (_e, dir) => {
+  const d = dataDirsFor(dir);
+  if (d.shared && !game && !updating && !(await gameRunning())) { try { sharedSaves(dir, 'game:log'); } catch (e) { send('game:log', `! ${e.message}`); } }
+  return d;
+});
+const vodkaIni = (dir) => path.join(dataDirsFor(dir).data, '7952987A', 'settings.ini');
 const INI_LINE = /^\s*([a-z_]+)\s*=\s*([^;#]*)/;
 function readVodkaIni(dir) {
   const out = {};
@@ -316,7 +367,7 @@ function vodkaCommand(cfg) {
   if (!gd) return { ok: false, msg: M('noGame') };
   if (!fs.existsSync(path.join(c, 'D3D12', 'D3D12Core.dll'))) return { ok: false, msg: M('noRt') };
   const set = readKv(settingsFile('vodka', dir));
-  const data = path.join(dir, 'data'), cache = path.join(dir, 'cache');
+  const { data, cache } = sharedSaves(dir, 'game:log');
   fs.mkdirSync(path.join(data, '7952987A'), { recursive: true }); fs.mkdirSync(cache, { recursive: true });
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (VODKA_ENV.includes(k.toUpperCase())) delete env[k];
@@ -331,12 +382,13 @@ function vodkaCommand(cfg) {
   if (set.VODKA_BANNER === '1') env.LARP_HIDE_PIPELINE_BANNER = '1';
   const args = ['run', path.join(gd, GAME_EXE), '--execute', '--console', set.VODKA_CONSOLE === 'series-x' ? 'series-x' : 'series-s', '--'];
   if (set.VODKA_INTRO !== '1') args.push('-skipToIIS');
-  return { ok: true, exe, args, cwd: c, env, gd };
+  return { ok: true, exe, args, cwd: c, env, gd, data };
 }
 async function play(cfg) {
   const v = vodkaCommand(cfg);
   if (!v.ok) return v;
   send('game:log', `▸ ${M('gameUse', { d: v.gd })}`);
+  send('game:log', `▸ ${M('savesAt', { d: v.data })}`);
   spawnGame(v.exe, v.args, v.cwd, (code) => send('game:exit', code), v.env);
   return { ok: true };
 }
@@ -589,7 +641,7 @@ ipcMain.handle('upd:rollback', async (_e, p, dir) => {
 // hat VODKA noch keine Spielstände, kommen sie herüber; was VODKA schon hatte, wird vorher nach
 // <Launcher-Daten>\save-backups gesichert. Der alte Ordner bleibt unberührt.
 const SAVE_PARTS = ['saves', 'storage'];
-const saveRoot = (cfg, p) => (p === 'vodka' ? path.join(projDir(cfg, 'vodka'), 'data', '7952987A') : path.join(oldLarp(cfg), 'data', '7952987A'));
+const saveRoot = (cfg, p) => (p === 'vodka' ? path.join(dataDirsFor(projDir(cfg, 'vodka')).data, '7952987A') : path.join(oldLarp(cfg), 'data', '7952987A'));
 function newest(dir) {
   let t = 0;
   try {
@@ -637,6 +689,7 @@ async function setupVodka(dir, cfg) {
     if (r.code === 2) r = await run('powershell.exe', ['-NoProfile', '-Command', `try { $p = Start-Process -FilePath ${psq(exe)} -WorkingDirectory ${psq(c)} -ArgumentList 'nvprofile' -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }`]);
     send('inst:log', r.code === 0 ? '✓ nvprofile' : `! ${M('nvFail')}`);
   }
+  try { sharedSaves(dir, 'inst:log'); } catch (e) { send('inst:log', `! ${e.message}`); }
   savesAuto(cfg, 'inst:log');
   return 0;
 }
@@ -776,4 +829,4 @@ ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
