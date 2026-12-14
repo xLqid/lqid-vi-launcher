@@ -35,7 +35,9 @@ const PROJ = {
     keep: [['D3D12'], ['dlss'], ['dlss-int8'], ['streamline'], ['mfg'], ['fsr'], ['xess'], ['SDL3.dll'], ['sdl3-license.txt'],
       ['ultrawide'], ['mods'], ['bindings.ini'], ['RTX40MFG-UI.ini'], ['xinput1_4.dll'],
       // VISE (für Modmee) samt plugins\ – seine scripts\ nicht: so heißt auch VODKAs eigener Skript-Ordner.
-      ['vise_core.dll'], ['ViceHook.dll'], ['vise.ini'], ['vise-bundle.json'], ['profiles'], ['plugins']],
+      ['vise_core.dll'], ['ViceHook.dll'], ['vise.ini'], ['vise-bundle.json'], ['profiles'], ['plugins'],
+      // DLSS 5 (Neural Rendering): RTX 50 nimmt dlss\nvngx_dlssnr.dll (liegt in dlss, oben), RTX 20/30/40 diesen Ordner.
+      ['dlss-nr-compat']],
     tagOk: () => true,
     asset: (a) => a.name === 'vodka-win64.zip',
   },
@@ -113,6 +115,9 @@ const MSG = {
   saveRestored: ['Spielstand-Sicherung vom {t} zurückgeholt. Der Stand davor liegt als eigene Sicherung bereit.', 'Save backup from {t} restored. The state before it is kept as a backup of its own.'],
   saveNone:  ['Keine Spielstände gefunden.', 'No saves found.'],
   modDataBack: ['{m}: {n} eigene Einstellungs-Dateien aus der Sicherung zurückgeholt.', '{m}: {n} of your settings files restored from the backup.'],
+  nrDl:      ['DLSS 5: Archiv laden ({mb} MB, GitHub, dieselbe Quelle wie VODKAs eigener Launcher) …', 'DLSS 5: downloading the archive ({mb} MB, GitHub, the same source as VODKA’s own launcher) …'],
+  nrDone:    ['DLSS 5 (Neural Rendering) ist bereit – beim nächsten Spielstart aktiv, wenn es eingeschaltet ist.', 'DLSS 5 (Neural Rendering) is ready – active from the next game start when it is switched on.'],
+  nrMissing: ['DLSS 5 ist eingeschaltet, aber die Datei nvngx_dlssnr.dll fehlt – Einstellungen → DLSS 5 → „Dateien laden“. Ohne sie bleibt es aus.', 'DLSS 5 is switched on but nvngx_dlssnr.dll is missing – Settings → DLSS 5 → “Download files”. Without it, it stays off.'],
   bindPinned: ['Steuerung: VODKAs eigener Launcher nutzt jetzt dieselbe Tastenbelegung wie dieser ({f}).', 'Controls: VODKA’s own launcher now uses the same key bindings as this one ({f}).'],
   modDel:    ['gelöscht: {f}', 'deleted: {f}'],
   modKept:   ['{f} bleibt – {a} braucht die Datei noch.', '{f} stays – {a} still needs it.'],
@@ -431,6 +436,8 @@ function readVodkaIni(dir) {
   try { for (const l of fs.readFileSync(vodkaIni(dir), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) { const m = l.match(INI_LINE); if (m) out[m[1]] = m[2].trim().toLowerCase(); } } catch { /* keine */ }
   return out;
 }
+// Felder, die VODKA im Abschnitt [untested] führt (crates/larp-game/src/settings.rs, untested(...)).
+const UNTESTED_KEYS = /^(rt_\w+|bvh_quality|reflection_quality|global_illumination_quality|lighting_quality|directional_shadow_quality|local_shadow_quality|shadow_\w+|volumetrics_\w+|water_\w+|texture_streaming_quality|tree_\w+|mirror_quality|particle_quality|subsurface_scatter_quality|tessellation|texture_quality|async_compute_enabled|alpha_transmission|damage_models_enabled|decal_quality|deepsurface_quality|fur_display_quality|hair_\w+|lod_scale|grass_lod|tex_lod_\w+|pom_quality|imposter_quality|vehicle_\w+|weapon_max_texture_quality|ped_\w+)$/;
 // Ein Wert „default“ nimmt den Schlüssel heraus (dann gilt VODKAs Voreinstellung); andere Zeilen bleiben unberührt.
 function writeVodkaIni(dir, values) {
   const file = vodkaIni(dir);
@@ -447,8 +454,19 @@ function writeVodkaIni(dir, values) {
     if (m && m[1] in left) { const v = left[m[1]]; delete left[m[1]]; return `${m[1]} = ${v}`; }
     return line;
   });
+  // Neue Schlüssel in ihren Abschnitt, wie VODKA selbst schreibt: [untested] für die Felder, die VODKA so führt, sonst
+  // [picture]. (VODKA liest die Werte nach Namen, egal in welchem Abschnitt – so bleibt die Datei aber ordentlich.)
+  for (const [k, v] of Object.entries(left)) {
+    if (v === 'default') continue;
+    const sec = UNTESTED_KEYS.test(k) ? 'untested' : 'picture';
+    let h = lines.findIndex((l) => l.trim().toLowerCase() === `[${sec}]`);
+    if (h < 0) { while (lines.length && lines[lines.length - 1] === '') lines.pop(); if (lines.length) lines.push(''); lines.push(`[${sec}]`); h = lines.length - 1; }
+    let end = h + 1;
+    while (end < lines.length && !/^\s*\[/.test(lines[end])) end++;
+    let at = end; while (at > h + 1 && lines[at - 1].trim() === '') at--;
+    lines.splice(at, 0, `${k} = ${v}`);
+  }
   while (lines.length && lines[lines.length - 1] === '') lines.pop();
-  for (const [k, v] of Object.entries(left)) if (v !== 'default') lines.push(`${k} = ${v}`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, bom + lines.join(eol) + eol);
 }
@@ -465,6 +483,97 @@ ipcMain.handle('menu:reset', (_e, p, dir) => {
     if (fs.existsSync(file)) fs.renameSync(file, file + '.bak');   // nie löschen, nur beiseitelegen
   }
   return true;
+});
+
+// ------------------------------------------------------------ DLSS 5 (Neural Rendering)
+// VODKA 0.7.2+ kann DLSS 5, bringt die Datei aber nicht mit. Genau wie VODKAs eigener Launcher (launcher/src-tauri/
+// src/runtimes.rs, Pakete „dlss-nr“ und „dlss-nr-compat“): das fest angepinnte Archiv dlss-unlocked NR-v0.10.11 laden,
+// gegen seine SHA-256 prüfen, daraus nur die zwei Dateien holen und auch die prüfen. RTX 50: die von NVIDIA signierte
+// nach dlss\nvngx_dlssnr.dll; RTX 20/30/40: die openNR-Fassung nach dlss-nr-compat\nvngx_dlssnr.dll (VODKA lädt die
+// nur dort). VODKA verlangt dazu Windows (kein Wine), einen Upscaler und NVIDIA-Treiber 610.88 oder neuer.
+const NR = {
+  url: 'https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip',
+  size: 745405590, sha: 'ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4',
+  files: [
+    { id: 'signed', from: 'OptiScaler/streamline/nvngx_dlssnr.dll', to: ['dlss', 'nvngx_dlssnr.dll'], sha: '2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f' },
+    { id: 'compat', from: 'nvngx_dlssnr.dll', to: ['dlss-nr-compat', 'nvngx_dlssnr.dll'], sha: 'cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed' },
+  ],
+  minDriver: 61088,
+};
+function fileSha(p) {
+  return new Promise((res) => {
+    const h = crypto.createHash('sha256'), s = fs.createReadStream(p);
+    s.on('data', (d) => h.update(d)); s.on('end', () => res(h.digest('hex'))); s.on('error', () => res(''));
+  });
+}
+const nrShaCache = new Map();
+async function nrFileOk(dir, f) {
+  const p = path.join(cur(dir), ...f.to);
+  let st; try { st = fs.statSync(p); } catch { return false; }
+  const key = `${p}|${st.size}|${st.mtimeMs}`;
+  if (!nrShaCache.has(key)) nrShaCache.set(key, (await fileSha(p)) === f.sha);
+  return nrShaCache.get(key);
+}
+let gpuCache = null;
+async function gpuInfo() {
+  if (gpuCache) return gpuCache;
+  const r = await run('nvidia-smi', ['--query-gpu=name,driver_version', '--format=csv,noheader']);
+  const line = (r.out || '').split(/\r?\n/).find((l) => /rtx/i.test(l)) || (r.out || '').split(/\r?\n/)[0] || '';
+  const [name = '', drv = ''] = line.split(',').map((x) => x.trim());
+  const m = drv.match(/^(\d+)\.(\d+)/);
+  const driver = m ? Number(m[1]) * 100 + Number(m[2].padEnd(2, '0').slice(0, 2)) : 0;
+  const series = (name.match(/RTX\s*(\d)0\d0/i) || [])[1];
+  gpuCache = { name, driverText: drv, driver, series: series ? Number(series) : 0, nvidia: r.code === 0 && !!name };
+  return gpuCache;
+}
+gpuInfo.reset = () => { gpuCache = null; };
+ipcMain.handle('nr:status', async (_e, dir) => {
+  const g = await gpuInfo();
+  const need = g.series >= 5 ? 'signed' : 'compat';
+  const files = {}; for (const f of NR.files) files[f.id] = await nrFileOk(dir, f);
+  return { gpu: g.name, driver: g.driverText, driverOk: !g.driver || g.driver >= NR.minDriver, rtx: g.series >= 2, need, ready: !!files[need], files, sizeMb: Math.round(NR.size / 1048576) };
+});
+let nrBusy = false;
+ipcMain.handle('nr:install', async (_e, dir) => {
+  if (nrBusy || updating) return { ok: false, msg: M('stillRun') };
+  if (game || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  if (!fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
+  nrBusy = true;
+  const ch = 'nr:log', tmp = path.join(dir, 'nr.tmp'), zip = path.join(tmp, 'nr.zip');
+  try {
+    fs.rmSync(tmp, { recursive: true, force: true }); fs.mkdirSync(tmp, { recursive: true });
+    send(ch, `▸ ${M('nrDl', { mb: Math.round(NR.size / 1048576) })}`);
+    const r = await fetch(NR.url, { headers: { 'User-Agent': 'LQID-VI-Launcher' } });
+    if (!r.ok || !r.body) throw new Error(`Download ${r.status}`);
+    const out = fs.createWriteStream(zip), h = crypto.createHash('sha256');
+    let got = 0, last = 0;
+    for await (const chunk of r.body) {
+      got += chunk.length; h.update(chunk);
+      if (got > NR.size + 1048576) throw new Error('zu groß');
+      if (!out.write(chunk)) await new Promise((res) => out.once('drain', res));
+      const f = got / NR.size; if (f - last >= 0.01 || got === NR.size) { last = f; send('nr:progress', f); }
+    }
+    await new Promise((res, rej) => out.end((e) => (e ? rej(e) : res())));
+    if (got !== NR.size || h.digest('hex') !== NR.sha) { send(ch, `✗ ${M('shaBad')}`); return { ok: false, msg: M('shaBad') }; }
+    send(ch, `✓ ${M('sha')}`);
+    // Nur die zwei Dateien aus dem 745-MB-Archiv holen (statt alles zu entpacken).
+    const pairs = NR.files.map((f) => `@(${psq(f.from)}, ${psq(path.join(tmp, f.id + '.dll'))})`).join(', ');
+    const ps = `$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; $z=[IO.Compression.ZipFile]::OpenRead(${psq(zip)}); try { foreach ($p in @(${pairs})) { $e=$z.Entries | Where-Object { $_.FullName.Replace('\\','/') -ceq $p[0] } | Select-Object -First 1; if (-not $e) { throw ('fehlt im Archiv: ' + $p[0]) }; [IO.Compression.ZipFileExtensions]::ExtractToFile($e, $p[1], $true) } } finally { $z.Dispose() }`;
+    const x = await run('powershell.exe', ['-NoProfile', '-Command', ps]);
+    if (x.code !== 0) { send(ch, x.err || x.out); return { ok: false, msg: M('fail') }; }
+    for (const f of NR.files) {
+      const src = path.join(tmp, f.id + '.dll');
+      if ((await fileSha(src)) !== f.sha) { send(ch, `✗ ${M('shaBad')} (${f.to.join('\\')})`); return { ok: false, msg: M('shaBad') }; }
+      const dest = path.join(cur(dir), ...f.to);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.copyFileSync(src, dest);
+      send(ch, `✓ ${dest}`);
+    }
+    send(ch, `✓ ${M('nrDone')}`);
+    return { ok: true, msg: M('nrDone') };
+  } catch (e) { send(ch, String(e.message || e)); return { ok: false, msg: M('fail') }; } finally {
+    fs.rmSync(tmp, { recursive: true, force: true }); nrBusy = false; send('nr:progress', -1);
+  }
 });
 
 // ------------------------------------------------------------ Spielen
@@ -504,13 +613,14 @@ function vodkaCommand(cfg) {
   try { padLayoutOnce(dir); } catch { /* egal */ }
   syncAllModData(dir, 'game:log');
   try { backupSaves(dir, 'start', 'game:log'); } catch (e) { send('game:log', `! ${e.message}`); }
+  if (readVodkaIni(dir).neural_rendering === 'on' && !NR.files.some((f) => fs.existsSync(path.join(cur(dir), ...f.to)))) send('game:log', `! ${M('nrMissing')}`);
   fs.mkdirSync(path.join(data, '7952987A'), { recursive: true }); fs.mkdirSync(cache, { recursive: true });
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (VODKA_ENV.includes(k.toUpperCase())) delete env[k];
   Object.assign(env, {
     LARP_LOG: 'info', NO_COLOR: '1', LARP_GAME_DIR: gd, LARP_CACHE_DIR: cache, LARP_DATA_DIR: data,
     LARP_SHADER_REPLACE: path.join(c, 'shader-replace'), LARP_DLSS_PATH: path.join(c, 'dlss'), LARP_FSR_PATH: path.join(c, 'fsr'),
-    LARP_XESS_PATH: path.join(c, 'xess'), LARP_RT: 'hardware', LARP_SUBRENDER_WORKERS: '8', LARP_LAZY_PIPELINES: '0',
+    LARP_XESS_PATH: path.join(c, 'xess'), LARP_RT: set.VODKA_RT === 'off' ? 'off' : 'hardware', LARP_SUBRENDER_WORKERS: '8', LARP_LAZY_PIPELINES: '0',
     LARP_PERF_OVERLAY: set.VODKA_HUD === '1' ? '1' : '0', LARP_ULTRAWIDE: set.VODKA_UW === '1' ? '1' : '0',
   });
   if (fs.existsSync(path.join(c, 'streamline', 'sl.interposer.dll'))) env.LARP_STREAMLINE_DIR = path.join(c, 'streamline');
@@ -1268,4 +1378,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

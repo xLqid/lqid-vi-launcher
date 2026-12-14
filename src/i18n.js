@@ -2,6 +2,7 @@
 const I18N = {
   de: {
     'nav.mods': 'Mods', 'mods.title': 'Mods', 'mods.noLog': 'Noch nichts ausgeführt.',
+    'nr.get': 'Dateien laden ({mb} MB)', 'nr.again': 'Neu laden', 'nr.loading': 'Lädt …', 'nr.ready': 'nvngx_dlssnr.dll ist da und geprüft – DLSS 5 kann laufen', 'nr.missing': 'nvngx_dlssnr.dll fehlt – ohne sie bleibt DLSS 5 aus ({mb} MB Download, einmalig)', 'nr.driver': 'Treiber {v}', 'nr.oldDriver': 'Treiber zu alt: DLSS 5 braucht 610.88 oder neuer', 'nr.noRtx': 'DLSS 5 braucht eine GeForce RTX 20/30/40/50', 'nr.needUp': 'DLSS 5 braucht einen Upscaler: oben DLSS, FSR oder XeSS wählen',
     'paths.bak': 'Spielstand-Sicherungen', 'paths.bakRestore': 'Wiederherstellen', 'paths.bakNone': 'Noch keine Sicherung', 'paths.bakItem': '{t} · Spielstand von {s}', 'paths.bakWhy.start': 'vor dem Spielstart', 'paths.bakWhy.mod': 'vor einer Mod-Änderung', 'paths.bakWhy.restore': 'vor einer Wiederherstellung',
     'paths.bakHint': 'Vor jedem Spielstart und jeder Mod-Änderung legt der Launcher eine Kopie aller Spielstände an (die letzten 20). Hat ein Mod einen Spielstand beschädigt (z. B. Figur ohne Kopf und Körper), hier einen Stand von vorher zurückholen.',
     'paths.bakQ': 'Sicherung zurückholen?', 'paths.bakQText': 'Alle Spielstände werden durch die Sicherung vom {t} ersetzt. Was danach gespielt wurde, ist in diesen Spielständen weg – der jetzige Stand wird aber vorher selbst gesichert und lässt sich genauso zurückholen.',
@@ -57,6 +58,7 @@ const I18N = {
 
   en: {
     'nav.mods': 'Mods', 'mods.title': 'Mods', 'mods.noLog': 'Nothing run yet.',
+    'nr.get': 'Download files ({mb} MB)', 'nr.again': 'Download again', 'nr.loading': 'Downloading …', 'nr.ready': 'nvngx_dlssnr.dll is there and verified – DLSS 5 can run', 'nr.missing': 'nvngx_dlssnr.dll is missing – without it DLSS 5 stays off ({mb} MB download, once)', 'nr.driver': 'driver {v}', 'nr.oldDriver': 'Driver too old: DLSS 5 needs 610.88 or newer', 'nr.noRtx': 'DLSS 5 needs a GeForce RTX 20/30/40/50', 'nr.needUp': 'DLSS 5 needs an upscaler: pick DLSS, FSR or XeSS above',
     'paths.bak': 'Save backups', 'paths.bakRestore': 'Restore', 'paths.bakNone': 'No backup yet', 'paths.bakItem': '{t} · save from {s}', 'paths.bakWhy.start': 'before game start', 'paths.bakWhy.mod': 'before a mod change', 'paths.bakWhy.restore': 'before a restore',
     'paths.bakHint': 'Before every game start and every mod change the launcher copies all saves (the last 20 are kept). If a mod damaged a save (e.g. a character without head and body), bring back a state from before here.',
     'paths.bakQ': 'Restore backup?', 'paths.bakQText': 'All saves are replaced by the backup from {t}. What was played after that is gone from these saves – the current state is backed up first, though, and can be restored the same way.',

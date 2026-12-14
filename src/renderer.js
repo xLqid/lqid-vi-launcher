@@ -75,6 +75,7 @@ function go(page) {
   $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.page === page));
   $$('.page').forEach((p) => p.classList.toggle('active', p.id === `page-${page}`));
   if (page === 'mods' && typeof loadMods === 'function') loadMods();   // frischer Stand, Knöpfe passend zum Jetzt
+  if (page === 'gfx' && typeof loadNr === 'function') loadNr();       // DLSS-5-Datei, Grafikkarte, Treiber
 }
 $$('.nav-item').forEach((n) => (n.onclick = () => go(n.dataset.page)));
 
@@ -109,10 +110,21 @@ function renderSettings() {
     for (const it of sec.items) {
       const row = document.createElement('div'); row.className = 'row'; row.dataset.v = it.v;
       row.innerHTML = `<div class="rl"><b>${esc(L(it.l))}</b><small>${esc(L(it.h))}</small></div>`;
+      if (it.type === 'nr') {
+        row.classList.add('nr-row');
+        row.innerHTML = `<div class="rl"><b>${esc(L(it.l))}</b><small id="nrInfo">…</small></div><div class="nr-side"><div class="nr-bar" id="nrBar" hidden><i></i></div><button class="btn primary" id="btnNr">${esc(t('nr.get'))}</button></div>`;
+        body.appendChild(row);
+        continue;
+      }
       if (it.type === 'sw') {
         const sw = document.createElement('div'); sw.className = 'switch';
         sw.onclick = () => setMenu(it.v, mv(it.v) === it.on ? it.off : it.on);
         row.appendChild(sw);
+      } else if (it.type === 'sel') {
+        const sel = document.createElement('select'); sel.className = 'sel';
+        sel.innerHTML = it.o.map(([val, lab]) => `<option value="${esc(val)}">${esc(L(lab))}</option>`).join('');
+        sel.onchange = () => setMenu(it.v, sel.value);
+        row.appendChild(sel);
       } else {
         const seg = document.createElement('div'); seg.className = 'seg';
         for (const [val, lab] of it.o) {
@@ -127,13 +139,50 @@ function renderSettings() {
     card.appendChild(body);
     root.appendChild(card);
   }
+  const nb = $('#btnNr'); if (nb) nb.onclick = nrInstall;
+  renderNr();
 }
+// ------------------------------------------------------------ DLSS 5: Datei-Status und Laden
+let nr = null, nrLoading = false;
+async function loadNr() { try { nr = await window.vi.nr.status(pdir()); } catch { nr = null; } renderNr(); }
+function renderNr() {
+  const info = $('#nrInfo'), btn = $('#btnNr'); if (!info || !btn) return;
+  if (!nr) { info.textContent = '…'; btn.disabled = true; return; }
+  const bits = [];
+  if (nr.gpu) bits.push(nr.gpu + (nr.driver ? ` · ${t('nr.driver', { v: nr.driver })}` : ''));
+  bits.push(nr.ready ? t('nr.ready') : t('nr.missing', { mb: nr.sizeMb }));
+  if (nr.gpu && !nr.rtx) bits.push(t('nr.noRtx'));
+  if (!nr.driverOk) bits.push(t('nr.oldDriver'));
+  const up = mv('upscaler');
+  if (mv('neural_rendering') === 'on' && !['dlss', 'fsr', 'xess'].includes(up)) bits.push(t('nr.needUp'));
+  info.textContent = bits.join(' · ');
+  info.classList.toggle('warn', !nr.ready || !nr.driverOk || (nr.gpu && !nr.rtx));
+  btn.textContent = nrLoading ? t('nr.loading') : nr.ready ? t('nr.again') : t('nr.get', { mb: nr.sizeMb });
+  btn.className = `btn ${nr.ready ? 'ghost' : 'primary'}`;
+  btn.disabled = nrLoading || running || updating || installing;
+}
+async function nrInstall() {
+  if (running) return toast(t('msg.closeGame'), 'err');
+  nrLoading = true; renderNr();
+  const r = await window.vi.nr.install(pdir());
+  nrLoading = false;
+  if (r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+  await loadNr();
+}
+window.vi.on('nr:progress', (f) => {
+  const bar = $('#nrBar'); if (!bar) return;
+  bar.hidden = f < 0; bar.firstElementChild.style.width = `${Math.round(Math.max(0, f) * 100)}%`;
+  const b = $('#btnNr'); if (b && f >= 0) b.textContent = `${t('nr.loading')} ${Math.round(f * 100)}%`;
+});
+window.vi.on('nr:log', (l) => { if (/^✗/.test(l)) toast(l.replace(/^✗\s*/, ''), 'err'); });
 function syncSettings() {
   $$('#settingsRoot .row').forEach((row) => {
     const it = findItem(row.dataset.v); const v = mv(it.v);
     const sw = row.querySelector('.switch'); if (sw) sw.classList.toggle('on', v === it.on);
     row.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.val === v));
+    const sel = row.querySelector('select.sel'); if (sel) sel.value = it.o.some(([k]) => k === v) ? v : 'default';
   });
+  renderNr();
   // Startseite
   {
     const std = (v, txt) => (v === 'default' ? t('tile.inGame') : txt);
@@ -142,7 +191,7 @@ function syncSettings() {
     $('#tRes').textContent = mv('VODKA_UW') === '1' ? 'Ultrawide' : res === 'default' ? (mv('VODKA_CONSOLE') === 'series-x' ? '3840×2160' : '1920×1080') : res.replace('x', '×');
     $('#tDlss').textContent = std(up, up === 'off' ? t('opt.off') : `${optLabel('upscaler', up)} ${mv('upscaler_mode') === 'default' ? '' : optLabel('upscaler_mode', mv('upscaler_mode'))}`.trim());
     $('#tFg').textContent = std(fg, optLabel('frame_generation', fg));
-    $('#tFgType').textContent = 'NVIDIA DLSS';
+    { const g = mv('frame_generator'); $('#tFgType').textContent = g === 'fsr' ? 'AMD FSR' : g === 'xess' ? 'Intel XeSS' : 'NVIDIA DLSS'; }
     $('#tFps').textContent = fps === 'default' ? t('tile.inGame') : `${fps} FPS`;
     $('#heroSub').textContent = [$('#tProfile').textContent, $('#tRes').textContent, fps === 'default' ? '' : `${fps} FPS`, t('tile.hintV')].filter(Boolean).join('  ·  ');
   }
