@@ -98,6 +98,13 @@ const MSG = {
   modAvShort:['{f} vom Virenscanner blockiert – siehe Protokoll.', '{f} blocked by the virus scanner – see the log.'],
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
+  modRemoving: ['{m} wird entfernt …', 'Removing {m} …'],
+  modDel:    ['gelöscht: {f}', 'deleted: {f}'],
+  modKept:   ['{f} bleibt – {a} braucht die Datei noch.', '{f} stays – {a} still needs it.'],
+  modRestored: ['vorherige Datei zurückgeholt: {f}', 'previous file restored: {f}'],
+  modRemoved: ['{m} ist komplett entfernt ({n} Einträge gelöscht).', '{m} is completely removed ({n} items deleted).'],
+  modRemoveLeft: ['{m} ließ sich nicht ganz entfernen – Datei wohl noch in Benutzung. Spiel und VODKA-Launcher schließen und nochmal versuchen.', '{m} could not be removed completely – a file is probably still in use. Close the game and VODKA’s launcher and try again.'],
+  modRemoveErr: ['{m} ließ sich nicht entfernen ({e}). Spiel und VODKA-Launcher schließen und nochmal versuchen.', '{m} could not be removed ({e}). Close the game and VODKA’s launcher and try again.'],
   sharedKeep:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – seine Spielstände gelten; die bisherigen dieses Launchers sind gesichert in {bak}.', 'Saves: shared with VODKA’s own launcher ({d}) – its saves are used; this launcher’s previous ones are backed up in {bak}.'],
   sharedCopy:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – die bisherigen dieses Launchers sind jetzt dort (Sicherung: {bak}).', 'Saves: shared with VODKA’s own launcher ({d}) – this launcher’s previous ones are there now (backup: {bak}).'],
   savesAt:   ['Spielstände: {d}', 'Saves: {d}'],
@@ -257,7 +264,7 @@ function vodkaLauncherPaths() {
   let c;
   try { c = JSON.parse(fs.readFileSync(path.join(vlBase(), 'launcher-config.json'), 'utf8').replace(/^﻿/, '')); } catch { return null; }
   const p = (c && c.paths) || {};
-  return { data: p.dataDir || path.join(vlBase(), 'data'), cache: p.cacheDir || path.join(vlBase(), 'cache') };
+  return { data: p.dataDir || path.join(vlBase(), 'data'), cache: p.cacheDir || path.join(vlBase(), 'cache'), mods: p.modsDir || '' };
 }
 function dataDirsFor(dir) {
   const vl = vodkaLauncherPaths();
@@ -747,6 +754,7 @@ const MODS = [
     root: ['for-VODKA', 'protagonist-swap.dll'],
     parts: [{ from: ['for-VODKA', 'protagonist-swap.dll'], to: ['mods', 'protagonist-swap.dll'] }],
     conflicts: ['vicki-mod.dll', 'vicky-swap.dll'],
+    extras: /^protagonist-swap\.(ini|log|txt|json)$/i,
   },
   // Kerosene: Mod-Menü auf ViceHook. Für VODKA das larp-Paket: der Lader bin\xinput1_4.dll gehört NEBEN vodka.exe
   // (VODKA hat keinen bin-Ordner), dazu mods\ViceHook.dll, mods\Kerosene.asi und mods\Kerosene\ (Kerosenes
@@ -760,11 +768,12 @@ const MODS = [
     root: ['mods', 'Kerosene.asi'],
     parts: [
       { from: ['mods', 'Kerosene.asi'], to: ['mods', 'Kerosene.asi'] },
-      { from: ['mods', 'ViceHook.dll'], to: ['mods', 'ViceHook.dll'] },
+      { from: ['mods', 'ViceHook.dll'], to: ['mods', 'ViceHook.dll'], shared: true },
       { from: ['mods', 'Kerosene'], to: ['mods', 'Kerosene'], dir: true },
-      { from: ['bin', 'xinput1_4.dll'], to: ['xinput1_4.dll'], loader: true },
+      { from: ['bin', 'xinput1_4.dll'], to: ['xinput1_4.dll'], loader: true, shared: true },
     ],
     conflicts: [],
+    extras: /^(Kerosene|ViceHook)[\w.-]*\.(ini|log|txt|json)$/i,
   },
 ];
 const modsDir = (dir) => path.join(cur(dir), 'mods');
@@ -892,6 +901,63 @@ ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
   }
   return { ok: true, msg: M(on ? 'modOn' : 'modOff', { m: m.name }) };
 });
+// Entfernen: alle Spuren des Mods löschen – eingeschaltet (current), ausgeschaltet (mods-off\<id>), im vorigen
+// VODKA-Stand (previous, sonst käme er mit „Zurück zur vorigen Version“ wieder), im Zusatz-Mod-Ordner aus VODKAs
+// eigenem Launcher, dazu was der Mod selbst angelegt hat (Einstellungen, Logs) und sein Eintrag in lqid-mods.json.
+// Geteilte Teile (ViceHook.dll, xinput1_4.dll) bleiben, solange noch eine fremde .asi sie braucht. Hatte die
+// Installation eine fremde Datei nach mods-off\_ersetzt gelegt, kommt die zurück.
+function rmLog(p, ch, out) {
+  if (!fs.existsSync(p)) return;
+  fs.rmSync(p, { recursive: true, force: true });
+  out.push(p); send(ch, `– ${M('modDel', { f: p })}`);
+}
+function removeMod(dir, m, ch = 'mods:log') {
+  const out = [], own = new Set(MODS.flatMap((x) => x.parts.map((pt) => pt.to[pt.to.length - 1].toLowerCase())));
+  const roots = [cur(dir), path.join(dir, 'previous')].filter((r) => fs.existsSync(r));
+  const foreignAsi = (r) => { try { return fs.readdirSync(path.join(r, 'mods')).filter((f) => /\.asi$/i.test(f) && !own.has(f.toLowerCase())); } catch { return []; } };
+  for (const r of roots) {
+    const asi = foreignAsi(r);
+    for (const pt of m.parts) {
+      const p = path.join(r, ...pt.to);
+      if (pt.shared && asi.length && fs.existsSync(p)) { send(ch, `! ${M('modKept', { f: p, a: asi.join(', ') })}`); continue; }
+      rmLog(p, ch, out);
+    }
+    if (m.extras) { try { for (const f of fs.readdirSync(path.join(r, 'mods'))) if (m.extras.test(f)) rmLog(path.join(r, 'mods', f), ch, out); } catch { /* kein mods-Ordner */ } }
+  }
+  rmLog(path.join(modsOff(dir), m.id), ch, out);
+  const extra = (vodkaLauncherPaths() || {}).mods;
+  if (extra && fs.existsSync(extra) && path.resolve(extra).toLowerCase() !== path.resolve(modsDir(dir)).toLowerCase()) {
+    for (const pt of m.parts) if (pt.to[0] === 'mods') rmLog(path.join(extra, ...pt.to.slice(1)), ch, out);
+  }
+  // Vorher ersetzte fremde Dateien zurückholen (die jüngste Sicherung je Teil).
+  const rep = path.join(modsOff(dir), '_ersetzt');
+  for (const pt of m.parts) {
+    const dest = path.join(cur(dir), ...pt.to), pre = `${pt.to.join('_')}.`;
+    if (fs.existsSync(dest)) continue;
+    let files = []; try { files = fs.readdirSync(rep).filter((f) => f.startsWith(pre) && /^\d+$/.test(f.slice(pre.length))).sort(); } catch { /* keine */ }
+    if (!files.length) continue;
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.renameSync(path.join(rep, files[files.length - 1]), dest);
+    send(ch, `↺ ${M('modRestored', { f: dest })}`);
+  }
+  const db = readModsDb(dir);
+  if (db[m.id]) { delete db[m.id]; writeModsDb(dir, db); }
+  return out;
+}
+ipcMain.handle('mods:remove', async (_e, dir, id) => {
+  const m = MODS.find((x) => x.id === id);
+  if (!m) return { ok: false };
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  updating = true;
+  try {
+    send('mods:log', `▸ ${M('modRemoving', { m: m.name })}`);
+    const out = removeMod(dir, m);
+    const left = modState(dir, m).state !== 'none';
+    const msg = M(left ? 'modRemoveLeft' : 'modRemoved', { m: m.name, n: out.length });
+    send('mods:log', `${left ? '✗' : '✓'} ${msg}`);
+    return { ok: !left, msg };
+  } catch (e) { send('mods:log', String(e)); return { ok: false, msg: M('modRemoveErr', { m: m.name, e: String(e.code || e.message || e) }) }; } finally { updating = false; }
+});
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

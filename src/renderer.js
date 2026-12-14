@@ -490,7 +490,8 @@ function renderMods() {
     const btns = m.state === 'none'
       ? `<button class="btn primary" data-mod-inst="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.install'))}</button>`
       : `${m.update ? `<button class="btn primary" data-mod-inst="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.update'))}</button>` : ''}
-         <button class="btn ghost" data-mod-tog="${m.id}" data-on="${m.state === 'on' ? 0 : 1}" ${busyNow ? 'disabled' : ''}>${esc(t(m.state === 'on' ? 'mods.turnOff' : 'mods.turnOn'))}</button>`;
+         <button class="btn ghost" data-mod-tog="${m.id}" data-on="${m.state === 'on' ? 0 : 1}" ${busyNow ? 'disabled' : ''}>${esc(t(m.state === 'on' ? 'mods.turnOff' : 'mods.turnOn'))}</button>
+         <button class="btn ghost danger" data-mod-del="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.remove'))}</button>`;
     const notes = m.update && m.latest?.notes ? `<details class="mod-notes"><summary>${esc(t('mods.whatsNew', { v: m.latest.tag }))}</summary><div class="notes">${notesHtml(m.latest.notes, 25)}</div></details>` : '';
     const warn = (m.conflicts || []).map((f) => `<div class="mod-warn">⚠ ${esc(t('mods.conflict', { f }))}</div>`).join('') + (m.ok === false ? `<div class="mod-warn">${esc(t('mods.offline'))}</div>` : '');
     return `<div class="card mod-card">
@@ -515,6 +516,7 @@ function renderMods() {
   $$('[data-mod-web]').forEach((b) => (b.onclick = () => window.vi.upd.open(b.dataset.modWeb)));
   $$('[data-mod-inst]').forEach((b) => (b.onclick = () => modInstall(b.dataset.modInst)));
   $$('[data-mod-tog]').forEach((b) => (b.onclick = () => modToggle(b.dataset.modTog, b.dataset.on === '1')));
+  $$('[data-mod-del]').forEach((b) => (b.onclick = () => modRemove(b.dataset.modDel)));
   $('#navModsDot').classList.toggle('on', mods.some((m) => m.update));
 }
 async function loadMods(online = false) {
@@ -550,6 +552,19 @@ async function modToggle(id, on) {
   const r = await window.vi.mods.toggle(pdir(), id, on);
   if (r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
   await loadMods();
+}
+async function modRemove(id) {
+  if (running) return toast(t('msg.closeGame'), 'err');
+  const m = mods.find((x) => x.id === id);
+  const yes = await ask({ kicker: t('mods.title'), title: t('mods.removeQ', { m: m?.name || id }), text: t('mods.removeText'), yes: t('mods.remove'), no: t('mods.keep') });
+  if (!yes) return;
+  const log = $('#modsLog'); if (log.dataset.fresh !== '0') { log.innerHTML = ''; log.dataset.fresh = '0'; }
+  installing = true; renderMods(); renderTitleStatus();
+  const r = await window.vi.mods.remove(pdir(), id);
+  installing = false;
+  if (r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+  await loadMods();
+  renderTitleStatus();
 }
 window.vi.on('mods:log', (l) => appendLog($('#modsLog'), l));
 $('#btnModsCheck').onclick = () => loadMods(true);

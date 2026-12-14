@@ -1,3 +1,13 @@
+## LQID VI Launcher 1.19.0
+
+- **Remove mods completely:** every installed mod now has a **Remove** button on the Mods page. After you confirm, it deletes all of the mod's files everywhere: switched on (`mods` beside `vodka.exe`), switched off (`mods-off`), in the previous VODKA version (so “Back to previous version” can't bring it back), in the extra mods folder of VODKA's own launcher, plus the settings and logs the mod created itself. VODKA's own launcher no longer lists it afterwards either.
+- Shared files stay when something else still needs them: `ViceHook.dll` and the loader `xinput1_4.dll` are kept if another `.asi` mod is still in the folder. A file that the mod had replaced when it was installed is put back.
+- You can install a removed mod again at any time with **Install**.
+
+### Deutsch
+
+**Mods ganz entfernen:** Jeder installierte Mod hat auf der Mods-Seite jetzt den Knopf **Entfernen**. Nach einer Rückfrage löscht er alle Dateien des Mods überall: eingeschaltet (`mods` neben `vodka.exe`), ausgeschaltet (`mods-off`), im vorigen VODKA-Stand (damit „Zurück zur vorigen Version“ ihn nicht zurückbringt), im Zusatz-Mod-Ordner von VODKAs eigenem Launcher und dazu die Einstellungen und Logs, die der Mod selbst angelegt hat. Auch VODKAs Launcher zeigt ihn danach nicht mehr. Geteilte Dateien (`ViceHook.dll`, `xinput1_4.dll`) bleiben, solange noch ein anderer `.asi`-Mod sie braucht; eine Datei, die der Mod beim Installieren ersetzt hatte, kommt zurück. Neu installieren geht jederzeit über **Installieren**.
+
 ## LQID VI Launcher 1.18.1
 
 - **Fixed: mods couldn't be installed after a VODKA update.** The Mods page locked its buttons while VODKA was updating and only unlocked them at the next mod check, up to 30 minutes later. They now unlock as soon as the update is done, and opening the Mods page always shows the current state.

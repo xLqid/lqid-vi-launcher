@@ -215,6 +215,8 @@ body.running .play svg { fill: none; stroke: #fff; }
 .btn.icon { width: 34px; padding: 0; }
 .btn.ghost { background: var(--field); border: 1px solid var(--line2); color: var(--text); }
 .btn.ghost:hover { background: var(--fieldh); border-color: #4b3b6c; }
+.btn.ghost.danger { color: #ff8a9a; }
+.btn.ghost.danger:hover:not(:disabled) { border-color: #a23a4e; background: rgba(162, 58, 78, .18); }
 .btn.primary { background: var(--grad); color: #fff; box-shadow: 0 6px 18px rgba(255, 46, 136, .3); }
 .btn.primary:hover { filter: brightness(1.08); }
 .btn.teal { background: var(--teal); color: #052a2c; }
