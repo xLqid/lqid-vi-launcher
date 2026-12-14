@@ -422,3 +422,10 @@ body.running .play svg { fill: none; stroke: #fff; }
 #modsLog { min-height: 90px; }
 
 .fhint { color: var(--muted); font-size: 12px; margin-top: 6px; }
+
+#selBak {
+  flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px; background: var(--field); border: 1px solid var(--line2); color: var(--text);
+  font: inherit; font-size: 13px; outline: none;
+}
+#selBak option { background: #1a1326; color: var(--text); }
+#askText { white-space: pre-line; }

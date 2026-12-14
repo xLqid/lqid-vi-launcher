@@ -33,7 +33,9 @@ const PROJ = {
     // Alles neben vodka.exe, was nicht aus der Zip kommt: Laufzeitdateien von get-runtimes.ps1, VI-Ultrawides
     // uw-options.ini, die automatisch angelegte bindings.ini, Mods, die Einstellungen des MFG-Unlockers.
     keep: [['D3D12'], ['dlss'], ['dlss-int8'], ['streamline'], ['mfg'], ['fsr'], ['xess'], ['SDL3.dll'], ['sdl3-license.txt'],
-      ['ultrawide'], ['mods'], ['bindings.ini'], ['RTX40MFG-UI.ini'], ['xinput1_4.dll']],
+      ['ultrawide'], ['mods'], ['bindings.ini'], ['RTX40MFG-UI.ini'], ['xinput1_4.dll'],
+      // VISE (für Modmee) samt plugins\ – seine scripts\ nicht: so heißt auch VODKAs eigener Skript-Ordner.
+      ['vise_core.dll'], ['ViceHook.dll'], ['vise.ini'], ['vise-bundle.json'], ['profiles'], ['plugins']],
     tagOk: () => true,
     asset: (a) => a.name === 'vodka-win64.zip',
   },
@@ -100,6 +102,16 @@ const MSG = {
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   modRemoving: ['{m} wird entfernt …', 'Removing {m} …'],
   padFixed:  ['Steuerung: Springen wieder auf Leertaste, Rennen auf Shift (AutoPadLayout = 1, wie vor VODKA 0.7.2).', 'Controls: jump back on Space, sprint on Shift (AutoPadLayout = 1, as before VODKA 0.7.2).'],
+  modAuto:   ['{m} braucht {d} – wird zuerst installiert.', '{m} needs {d} – installing it first.'],
+  modExclOff: ['{o} ausgeschaltet – {m} und {o} vertragen sich nicht (beide auf F5 und an der Anzieh-Routine des Spiels).', '{o} switched off – {m} and {o} don’t work together (both use F5 and the game’s dressing routine).'],
+  modReplacedBy: ['{o} entfernt – verträgt sich nicht mit {m}.', '{o} removed – it doesn’t work together with {m}.'],
+  modRetired: ['{m} wird nicht mehr unterstützt – nur noch Entfernen.', '{m} is no longer supported – it can only be removed.'],
+  modNeeded: ['{m} wird noch von {o} gebraucht – erst {o} entfernen.', '{m} is still needed by {o} – remove {o} first.'],
+  modNeedsDep: ['{m} braucht {d} – bitte {m} neu installieren.', '{m} needs {d} – please install {m} again.'],
+  modDepOff: ['{o} mit ausgeschaltet – läuft nur mit {m}.', '{o} switched off too – it only runs with {m}.'],
+  saveBak:   ['Spielstände gesichert: {d}', 'Saves backed up: {d}'],
+  saveRestored: ['Spielstand-Sicherung vom {t} zurückgeholt. Der Stand davor liegt als eigene Sicherung bereit.', 'Save backup from {t} restored. The state before it is kept as a backup of its own.'],
+  saveNone:  ['Keine Spielstände gefunden.', 'No saves found.'],
   modDataBack: ['{m}: {n} eigene Einstellungs-Dateien aus der Sicherung zurückgeholt.', '{m}: {n} of your settings files restored from the backup.'],
   bindPinned: ['Steuerung: VODKAs eigener Launcher nutzt jetzt dieselbe Tastenbelegung wie dieser ({f}).', 'Controls: VODKA’s own launcher now uses the same key bindings as this one ({f}).'],
   modDel:    ['gelöscht: {f}', 'deleted: {f}'],
@@ -352,6 +364,66 @@ ipcMain.handle('saves:sync', async (_e, dir) => {
   if (d.shared && !game && !updating && !(await gameRunning())) { try { sharedSaves(dir, 'game:log'); } catch (e) { send('game:log', `! ${e.message}`); } }
   return d;
 });
+// ------------------------------------------------------------ Spielstand-Sicherungen
+// Character-Mods können einen kaputten Look (Lucia ohne Kopf und Körper) in den Spielstand schreiben, und dann hilft
+// auch Ausschalten nichts mehr. Darum vor jedem Spielstart (und vor jedem Mod-Installieren/-Entfernen) eine Kopie
+// aller Spielstände nach <Launcher-Daten>\save-backups\auto-<Zeit>: nur, wenn sich seit der letzten etwas geändert
+// hat, die letzten 20 bleiben. Wiederherstellen sichert vorher den jetzigen Stand und legt dann die Kopie zurück.
+const SAVE_BAK = () => path.join(CFG_DIR, 'save-backups');
+const KEEP_SAVE_BAKS = 20;
+function saveDirs(data) {
+  try { return fs.readdirSync(data, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(data, d.name, 'saves'))).map((d) => path.join(d.name, 'saves')); } catch { return []; }
+}
+function filesSig(root) {
+  const out = [];
+  const walk = (d, rel) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name), r = rel ? `${rel}/${e.name}` : e.name; if (e.isDirectory()) walk(p, r); else { const st = fs.statSync(p); out.push(`${r}:${st.size}:${Math.floor(st.mtimeMs)}`); } } };
+  try { walk(root, ''); } catch { /* fehlt */ }
+  return out.sort();
+}
+function saveBackups() {
+  let list = [];
+  try { list = fs.readdirSync(SAVE_BAK(), { withFileTypes: true }).filter((d) => d.isDirectory() && /^auto-/.test(d.name)); } catch { return []; }
+  return list.map((d) => { let info = {}; try { info = JSON.parse(fs.readFileSync(path.join(SAVE_BAK(), d.name, 'lqid-backup.json'), 'utf8')); } catch { /* alt */ } return { name: d.name, ...info }; })
+    .filter((b) => b.at && Array.isArray(b.dirs)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+function backupSaves(dir, why, ch = '', force = false) {
+  const data = dataDirsFor(dir).data, dirs = saveDirs(data);
+  if (!dirs.length) return null;
+  const sig = crypto.createHash('sha1').update(dirs.map((r) => `${r}|${filesSig(path.join(data, r)).join(',')}`).join(';')).digest('hex');
+  const last = saveBackups()[0];
+  if (!force && last && last.sig === sig) return null;
+  const at = new Date();
+  let name = `auto-${at.toISOString().replace(/[:.]/g, '-').slice(0, 23)}`;
+  for (let i = 2; fs.existsSync(path.join(SAVE_BAK(), name)); i++) name = `${name.replace(/_\d+$/, '')}_${i}`;
+  const dest = path.join(SAVE_BAK(), name);
+  for (const r of dirs) fs.cpSync(path.join(data, r), path.join(dest, r), { recursive: true, preserveTimestamps: true });
+  const newest = Math.max(0, ...dirs.flatMap((r) => filesSig(path.join(data, r)).map((l) => Number(l.split(':').pop()))));
+  fs.writeFileSync(path.join(dest, 'lqid-backup.json'), JSON.stringify({ at: at.toISOString(), why, sig, dirs, data, newest: newest ? new Date(newest).toISOString() : '' }, null, 2));
+  for (const old of saveBackups().slice(KEEP_SAVE_BAKS)) fs.rmSync(path.join(SAVE_BAK(), old.name), { recursive: true, force: true });
+  if (ch) send(ch, `✓ ${M('saveBak', { d: dest })}`);
+  return dest;
+}
+ipcMain.handle('saves:backups', () => saveBackups().map(({ name, at, why, newest }) => ({ name, at, why, newest })));
+ipcMain.handle('saves:restore', async (_e, dir, name) => {
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  const b = saveBackups().find((x) => x.name === name);
+  if (!b) return { ok: false, msg: M('fail') };
+  updating = true;
+  try {
+    const data = dataDirsFor(dir).data;
+    backupSaves(dir, 'restore', 'game:log', false);
+    for (const r of b.dirs) {
+      const src = path.join(SAVE_BAK(), b.name, r), dst = path.join(data, r);
+      if (!fs.existsSync(src)) continue;
+      fs.rmSync(dst, { recursive: true, force: true });
+      fs.cpSync(src, dst, { recursive: true, preserveTimestamps: true });
+    }
+    const t = new Date(b.newest || b.at).toLocaleString(LANG === 'en' ? 'en-GB' : 'de-DE');
+    send('game:log', `✓ ${M('saveRestored', { t })}`);
+    return { ok: true, msg: M('saveRestored', { t }) };
+  } catch (e) { return { ok: false, msg: String(e.message || e) }; } finally { updating = false; }
+});
+ipcMain.on('saves:openBak', () => { fs.mkdirSync(SAVE_BAK(), { recursive: true }); shell.openPath(SAVE_BAK()); });
 const vodkaIni = (dir) => path.join(dataDirsFor(dir).data, '7952987A', 'settings.ini');
 const INI_LINE = /^\s*([a-z_]+)\s*=\s*([^;#]*)/;
 function readVodkaIni(dir) {
@@ -431,6 +503,7 @@ function vodkaCommand(cfg) {
   try { pinBindings(dir); } catch { /* egal */ }
   try { padLayoutOnce(dir); } catch { /* egal */ }
   syncAllModData(dir, 'game:log');
+  try { backupSaves(dir, 'start', 'game:log'); } catch (e) { send('game:log', `! ${e.message}`); }
   fs.mkdirSync(path.join(data, '7952987A'), { recursive: true }); fs.mkdirSync(cache, { recursive: true });
   const env = { ...process.env };
   for (const k of Object.keys(env)) if (VODKA_ENV.includes(k.toUpperCase())) delete env[k];
@@ -814,12 +887,68 @@ const MODS = [
     extras: /^protagonist-swap\.(ini|log|txt|json)$/i,
     userData: { dir: ['mods'], test: (rel) => /^protagonist-swap\.ini$/i.test(rel) },
   },
-  // Kerosene: Mod-Menü auf ViceHook. Für VODKA das larp-Paket: der Lader bin\xinput1_4.dll gehört NEBEN vodka.exe
-  // (VODKA hat keinen bin-Ordner), dazu mods\ViceHook.dll, mods\Kerosene.asi und mods\Kerosene\ (Kerosenes
-  // INSTALL-larp.txt, Abschnitt VODKA). Eigene Einstellungen, Outfits usw. liegen nicht in der Zip und bleiben beim
-  // Aktualisieren erhalten (der Ordner wird nur überschrieben, nicht ersetzt).
+  // Modmee Character Editor (F5): Gesicht, Körper, Haare, Make-up, Kleidung, Looks anderer Figuren. Läuft auf VISE
+  // (siehe unten), das wird mit installiert. Verträgt sich nicht mit dem Protagonist Swap Mod (beide auf F5 und an der
+  // Anzieh-Routine des Spiels) und nicht mit Kerosene (beide am Skelett-Posen des Spiels; Kerosene warnt selbst davor):
+  // eingeschaltet wird immer nur einer, Kerosene wird beim Installieren entfernt.
   {
-    id: 'kerosene', name: 'Kerosene', by: 'ACDevkit',
+    id: 'modmee', name: 'Modmee Character Editor', by: 'Modmee',
+    web: 'https://github.com/Modmee/modmee-character-editor',
+    api: 'https://api.github.com/repos/Modmee/modmee-character-editor',
+    asset: (a) => /^ModmeeCharacterEditor-.*\.zip$/i.test(a.name),
+    root: ['plugins', 'modmee.asi'],
+    parts: [
+      { from: ['plugins', 'modmee.asi'], to: ['plugins', 'modmee.asi'] },
+      { from: ['plugins', 'modmee_core'], to: ['plugins', 'modmee_core'], dir: true },
+      { from: ['plugins', 'modmee_controls_default.txt'], to: ['plugins', 'modmee_controls_default.txt'], opt: true },
+      { from: ['plugins', 'modmee_controls_default_072b3ff4.txt'], to: ['plugins', 'modmee_controls_default_072b3ff4.txt'], opt: true },
+      { from: ['plugins', 'modmee_people.txt'], to: ['plugins', 'modmee_people.txt'], opt: true },
+      { from: ['plugins', 'modmee_src_shape.txt'], to: ['plugins', 'modmee_src_shape.txt'], opt: true },
+      { from: ['plugins', 'modmee_language.example.tsv'], to: ['plugins', 'modmee_language.example.tsv'], opt: true },
+    ],
+    conflicts: [],
+    requires: 'vise', exclusive: ['protagonist-swap'], replaces: ['kerosene'],
+    extrasDir: ['plugins'], extras: /^modmee([._].*)?$/i,
+    // modmee.ini, gespeicherte Figuren und Looks (modmee_characters, modmee_saved, modmee_thumbs), eigene Listen und
+    // die geprüften Aussehens-Sicherungen (modmee_appearance_*.txt) – nicht die mitgelieferten Listen.
+    userData: {
+      dir: ['plugins'],
+      test: (rel) => {
+        const r = rel.replace(/\\/g, '/');
+        if (/^modmee_(characters|saved|thumbs|looks)\//i.test(r)) return true;
+        if (r.includes('/')) return false;
+        if (/^modmee\.ini$/i.test(r)) return true;
+        if (/^modmee_(controls_default[\w]*\.txt|people\.txt|src_shape\.txt|language\.example\.tsv)$/i.test(r)) return false;
+        return /^modmee_[\w.-]+\.(txt|tsv|ini|json)$/i.test(r);
+      },
+    },
+  },
+  // VISE: der Lader, auf dem Modmee läuft. Nur der Kern (xinput1_4.dll neben vodka.exe, vise_core.dll, ViceHook.dll,
+  // profiles\) – ohne VISEs eigenes Trainer-Menü (F4/F10: F10 ist VODKAs Steuerungs-Menü), ohne seine Maus-/
+  // Tastatur-Steuerung (VODKAs eigene Belegung bleibt), ohne Luau- und Datei-Plugins. vise.ini nur, wenn noch keine da ist.
+  {
+    id: 'vise', name: 'VISE', by: 'letilav0',
+    web: 'https://github.com/letilav0/VISE',
+    api: 'https://api.github.com/repos/letilav0/VISE',
+    asset: (a) => /^VISE-Runner-Bundle-.*-windows-x64\.zip$/i.test(a.name),
+    root: ['vise_core.dll'],
+    parts: [
+      { from: ['vise_core.dll'], to: ['vise_core.dll'] },
+      { from: ['xinput1_4.dll'], to: ['xinput1_4.dll'], loader: true },
+      { from: ['ViceHook.dll'], to: ['ViceHook.dll'] },
+      { from: ['vise-bundle.json'], to: ['vise-bundle.json'], opt: true },
+      { from: ['profiles'], to: ['profiles'], dir: true },
+    ],
+    seed: [{ from: ['vise.ini'], to: ['vise.ini'] }],
+    conflicts: [], replaces: ['kerosene'],
+    extrasDir: [], extras: /^(vise\.log|vise\.ini|vise-bundle\.json|\.vise-.*)$/i,
+    userData: { dir: [], files: ['vise.ini'] },
+  },
+  // Kerosene: nicht mehr dabei (verträgt sich nicht mit Modmee). Steht nur noch da, solange es installiert ist –
+  // dann mit „Entfernen“, damit es sauber überall herauskommt. Für VODKA lag es so: bin\xinput1_4.dll neben vodka.exe,
+  // mods\ViceHook.dll, mods\Kerosene.asi, mods\Kerosene\.
+  {
+    id: 'kerosene', name: 'Kerosene', by: 'ACDevkit', retired: true,
     web: 'https://github.com/ACDevkit/Kerosene',
     api: 'https://api.github.com/repos/ACDevkit/Kerosene',
     asset: (a) => /^Kerosene-.*-larp\.zip$/i.test(a.name),
@@ -859,7 +988,8 @@ function modState(dir, m) {
   const on = fs.existsSync(partOn(dir, main)), off = fs.existsSync(partOff(dir, m, main)) || fs.existsSync(partOn(dir, main) + '.disabled');
   const v = readModsDb(dir)[m.id] || {};
   const conflicts = m.conflicts.filter((f) => fs.existsSync(path.join(modsDir(dir), f)));
-  return { id: m.id, name: m.name, by: m.by, web: m.web, state: on ? 'on' : off ? 'off' : 'none', tag: v.tag || (on || off ? '?' : ''), date: v.date || '', conflicts };
+  return { id: m.id, name: m.name, by: m.by, web: m.web, state: on ? 'on' : off ? 'off' : 'none', tag: v.tag || (on || off ? '?' : ''), date: v.date || '', conflicts,
+    retired: !!m.retired, requires: m.requires || '', neededBy: MODS.filter((x) => x.requires === m.id).map((x) => x.id) };
 }
 async function modReleases(m) {
   const r = await fetch(`${m.api}/releases?per_page=20`, { headers: { ...UA, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(20000) });
@@ -870,9 +1000,12 @@ async function modReleases(m) {
     return a && { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha: (a.digest || '').replace(/^sha256:/i, ''), notes: String(x.body || '').slice(0, 6000) };
   }).filter(Boolean).sort((q, w) => new Date(w.date) - new Date(q.date));
 }
-ipcMain.handle('mods:list', (_e, dir) => MODS.map((m) => modState(dir, m)));
-ipcMain.handle('mods:check', async (_e, dir) => Promise.all(MODS.map(async (m) => {
+// Was die Mods-Seite zeigt: alle aktuellen Mods, ein ausgemusterter (Kerosene) nur, solange er noch installiert ist.
+const shownMods = (dir) => MODS.filter((m) => !m.retired || modState(dir, m).state !== 'none');
+ipcMain.handle('mods:list', (_e, dir) => shownMods(dir).map((m) => modState(dir, m)));
+ipcMain.handle('mods:check', async (_e, dir) => Promise.all(shownMods(dir).map(async (m) => {
   const st = modState(dir, m);
+  if (m.retired) return { ...st, ok: true, latest: null, update: false };
   try {
     const list = await modReleases(m), latest = list[0];
     const update = !!(latest && st.state !== 'none' && st.tag !== latest.tag);
@@ -887,13 +1020,9 @@ function findRoot(root, rel, depth = 0) {
 }
 // Installieren oder auf die neueste Version bringen. Ein ausgeschalteter Mod bleibt dabei ausgeschaltet. Eine fremde
 // Datei, die überschrieben würde (z. B. ein xinput1_4.dll eines anderen Mods), kommt vorher nach mods-off\_ersetzt.
-ipcMain.handle('mods:install', async (_e, dir, id) => {
-  const m = MODS.find((x) => x.id === id);
-  if (!m) return { ok: false };
-  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
-  if (!fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
-  updating = true;
-  const ch = 'mods:log', tmp = path.join(dir, 'mod.tmp');
+// Ein Mod herunterladen, prüfen und an seinen Platz legen (ohne die Prüfungen drumherum, siehe mods:install).
+async function installOne(dir, m, ch) {
+  const tmp = path.join(dir, 'mod.tmp');
   try {
     const rel = (await modReleases(m))[0];
     if (!rel) { send(ch, `✗ ${M('modNoRel', { m: m.name })}`); return { ok: false, msg: M('modNoRel', { m: m.name }) }; }
@@ -917,7 +1046,7 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
       return { ok: false, msg: M('fail') };
     }
     const root = findRoot(path.join(tmp, 'x'), m.root);
-    const missing = root ? m.parts.filter((pt) => !fs.existsSync(path.join(root, ...pt.from))) : m.parts;
+    const missing = root ? m.parts.filter((pt) => !pt.opt && !fs.existsSync(path.join(root, ...pt.from))) : m.parts;
     if (missing.length) {
       const what = missing.map((pt) => pt.from.join('\\')).join(', ');
       // Steht die Datei im Zip-Inhaltsverzeichnis, fehlt aber nach dem Entpacken: dann hat sie jemand weggenommen.
@@ -932,6 +1061,7 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
     for (const pt of disabled) { fs.rmSync(partOn(dir, pt), { force: true }); fs.renameSync(partOn(dir, pt) + '.disabled', partOn(dir, pt)); }
     const off = modState(dir, m).state === 'off';
     for (const pt of m.parts) {
+      if (pt.opt && !fs.existsSync(path.join(root, ...pt.from))) continue;
       const dest = off ? partOff(dir, m, pt) : partOn(dir, pt);
       if (!off && !pt.dir && !db[m.id] && fs.existsSync(dest)) {
         const keep = path.join(modsOff(dir), '_ersetzt', `${pt.to.join('_')}.${Date.now()}`);
@@ -941,6 +1071,11 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.cpSync(path.join(root, ...pt.from), dest, { recursive: true, force: true });
     }
+    // Vorlagen (vise.ini): nur, wenn es noch keine gibt – eigene Einstellungen bleiben.
+    for (const sd of m.seed || []) {
+      const src = path.join(root, ...sd.from), dest = path.join(cur(dir), ...sd.to);
+      if (fs.existsSync(src) && !fs.existsSync(dest)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.copyFileSync(src, dest); }
+    }
     for (const pt of disabled) fs.renameSync(partOn(dir, pt), partOn(dir, pt) + '.disabled');
     db[m.id] = { tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }; writeModsDb(dir, db);
     try { syncModData(dir, m, ch); } catch { /* egal */ }
@@ -948,20 +1083,52 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
     send(ch, `✓ ${M('modDone', { m: m.name, tag: rel.tag, d: where })}`);
     for (const f of modState(dir, m).conflicts) send(ch, `! ${M('modConflict', { f })}`);
     return { ok: true, msg: M('modDone', { m: m.name, tag: rel.tag, d: where }) };
-  } catch (e) { send(ch, String(e)); return { ok: false, msg: M('fail') }; } finally {
-    fs.rmSync(tmp, { recursive: true, force: true }); updating = false;
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+// Mods, die sich nicht vertragen: beim Einschalten von m werden die anderen ausgeschaltet (in beide Richtungen
+// eingetragen über `exclusive`), ausgemusterte, die m ersetzt (`replaces`), werden entfernt, und was m braucht
+// (`requires`), wird eingeschaltet.
+const exclusiveWith = (m) => MODS.filter((x) => x.id !== m.id && ((m.exclusive || []).includes(x.id) || (x.exclusive || []).includes(m.id)));
+function makeRoom(dir, m, ch) {
+  for (const id of m.replaces || []) {
+    const o = MODS.find((x) => x.id === id);
+    if (o && modState(dir, o).state !== 'none') { removeMod(dir, o, ch); send(ch, `– ${M('modReplacedBy', { o: o.name, m: m.name })}`); }
   }
+  for (const o of exclusiveWith(m)) {
+    if (modState(dir, o).state === 'on') { setMod(dir, o, false); send(ch, `! ${M('modExclOff', { o: o.name, m: m.name })}`); }
+  }
+}
+ipcMain.handle('mods:install', async (_e, dir, id) => {
+  const m = MODS.find((x) => x.id === id);
+  if (!m) return { ok: false };
+  if (m.retired) return { ok: false, msg: M('modRetired', { m: m.name }) };
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  if (!fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
+  updating = true;
+  const ch = 'mods:log';
+  try {
+    try { backupSaves(dir, 'mod', ch); } catch (e) { send(ch, `! ${e.message}`); }
+    const fresh = modState(dir, m).state === 'none';
+    if (fresh) makeRoom(dir, m, ch);
+    const dep = m.requires && MODS.find((x) => x.id === m.requires);
+    if (dep) {
+      const ds = modState(dir, dep).state;
+      if (ds === 'none') {
+        send(ch, `▸ ${M('modAuto', { d: dep.name, m: m.name })}`);
+        makeRoom(dir, dep, ch);
+        const r = await installOne(dir, dep, ch);
+        if (!r.ok) return r;
+      } else if (ds === 'off' && modState(dir, m).state !== 'off') setMod(dir, dep, true);
+    }
+    const r = await installOne(dir, m, ch);
+    if (r.ok && modState(dir, m).state === 'on') makeRoom(dir, m, ch);
+    return r;
+  } catch (e) { send(ch, String(e)); return { ok: false, msg: M('fail') }; } finally { updating = false; }
 });
 // An/aus: alle Teile zwischen current und mods-off\<id> verschieben. Einstellungen, die der Mod selbst anlegt
 // (protagonist-swap.ini, Kerosene\settings.ini …), bleiben dort, wo der Mod sie hat – bei Kerosene ziehen sie mit dem
 // Ordner mit.
-ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
-  const m = MODS.find((x) => x.id === id);
-  if (!m) return { ok: false };
-  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
-  const st = modState(dir, m).state;
-  if (st === 'none' || (st === 'on') === !!on) return { ok: false, msg: M('fail') };
-  try { syncModData(dir, m); } catch { /* egal */ }
+function setMod(dir, m, on) {
   if (on) for (const pt of m.parts) { const p = partOn(dir, pt); if (!fs.existsSync(p) && fs.existsSync(p + '.disabled')) fs.renameSync(p + '.disabled', p); }
   for (const pt of m.parts) {
     const a = on ? partOff(dir, m, pt) : partOn(dir, pt), b = on ? partOn(dir, pt) : partOff(dir, m, pt);
@@ -969,6 +1136,26 @@ ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
     fs.mkdirSync(path.dirname(b), { recursive: true });
     if (pt.dir && fs.existsSync(b)) { fs.cpSync(a, b, { recursive: true, force: true }); fs.rmSync(a, { recursive: true, force: true }); } else { fs.rmSync(b, { recursive: true, force: true }); fs.renameSync(a, b); }
   }
+}
+ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
+  const m = MODS.find((x) => x.id === id);
+  if (!m) return { ok: false };
+  if (m.retired && on) return { ok: false, msg: M('modRetired', { m: m.name }) };
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  const st = modState(dir, m).state;
+  if (st === 'none' || (st === 'on') === !!on) return { ok: false, msg: M('fail') };
+  const ch = 'mods:log';
+  try { syncModData(dir, m); } catch { /* egal */ }
+  if (on) {
+    makeRoom(dir, m, ch);
+    const dep = m.requires && MODS.find((x) => x.id === m.requires);
+    if (dep && modState(dir, dep).state === 'none') return { ok: false, msg: M('modNeedsDep', { m: m.name, d: dep.name }) };
+    if (dep && modState(dir, dep).state === 'off') setMod(dir, dep, true);
+  } else {
+    // Was diesen Mod braucht (Modmee braucht VISE), geht mit aus.
+    for (const x of MODS.filter((q) => q.requires === m.id)) if (modState(dir, x).state === 'on') { setMod(dir, x, false); send(ch, `! ${M('modDepOff', { o: x.name, m: m.name })}`); }
+  }
+  setMod(dir, m, on);
   return { ok: true, msg: M(on ? 'modOn' : 'modOff', { m: m.name }) };
 });
 // Entfernen: alle Spuren des Mods löschen – eingeschaltet (current), ausgeschaltet (mods-off\<id>), im vorigen
@@ -983,7 +1170,7 @@ ipcMain.handle('mods:toggle', async (_e, dir, id, on) => {
 // Spiel, alle paar Minuten, rund um VODKA-Updates und beim Installieren oder Schalten eines Mods.
 const modDataBak = (dir, m) => path.join(dir, 'mod-settings', m.id);
 function modDataHome(dir, m) {
-  const ud = m.userData, own = m.parts.find((pt) => pt.dir && pt.to.join('/') === ud.dir.join('/'));
+  const ud = m.userData, own = ud.dir.length && m.parts.find((pt) => pt.dir && pt.to.join('/') === ud.dir.join('/'));
   if (own && modState(dir, m).state === 'off' && fs.existsSync(partOff(dir, m, own))) return partOff(dir, m, own);
   return path.join(cur(dir), ...ud.dir);
 }
@@ -1005,7 +1192,7 @@ function copyKeepTime(a, b) {
 function syncModData(dir, m, ch = '') {
   if (!m.userData || !dir || modState(dir, m).state === 'none') return { saved: 0, back: 0 };
   const home = modDataHome(dir, m), bak = modDataBak(dir, m);
-  const rels = new Set([...listRel(home, m.userData.test), ...listRel(bak, m.userData.test)]);
+  const rels = m.userData.files ? new Set(m.userData.files) : new Set([...listRel(home, m.userData.test), ...listRel(bak, m.userData.test)]);
   let saved = 0, back = 0;
   for (const rel of rels) {
     const a = path.join(home, rel), b = path.join(bak, rel);
@@ -1025,14 +1212,20 @@ function removeMod(dir, m, ch = 'mods:log') {
   const out = [], own = new Set(MODS.flatMap((x) => x.parts.map((pt) => pt.to[pt.to.length - 1].toLowerCase())));
   const roots = [cur(dir), path.join(dir, 'previous')].filter((r) => fs.existsSync(r));
   const foreignAsi = (r) => { try { return fs.readdirSync(path.join(r, 'mods')).filter((f) => /\.asi$/i.test(f) && !own.has(f.toLowerCase())); } catch { return []; } };
+  // Ein Teil, der am selben Platz auch zu einem anderen installierten Mod gehört (xinput1_4.dll: Kerosenes Lader
+  // und VISEs), bleibt – sonst risse das Entfernen des einen den anderen mit.
+  const other = (pt) => MODS.find((x) => x.id !== m.id && x.parts.some((q) => q.to.join('/') === pt.to.join('/')) && modState(dir, x).state !== 'none');
   for (const r of roots) {
     const asi = foreignAsi(r);
     for (const pt of m.parts) {
       const p = path.join(r, ...pt.to);
       if (pt.shared && asi.length && fs.existsSync(p)) { send(ch, `! ${M('modKept', { f: p, a: asi.join(', ') })}`); continue; }
+      const o = (pt.shared || pt.loader) && other(pt);
+      if (o && fs.existsSync(p)) { send(ch, `! ${M('modKept', { f: p, a: o.name })}`); continue; }
       rmLog(p, ch, out); rmLog(p + '.disabled', ch, out);
     }
-    if (m.extras) { try { for (const f of fs.readdirSync(path.join(r, 'mods'))) if (m.extras.test(f)) rmLog(path.join(r, 'mods', f), ch, out); } catch { /* kein mods-Ordner */ } }
+    const ed = path.join(r, ...(m.extrasDir || ['mods']));
+    if (m.extras) { try { for (const f of fs.readdirSync(ed)) if (m.extras.test(f)) rmLog(path.join(ed, f), ch, out); } catch { /* kein Ordner */ } }
   }
   rmLog(path.join(modsOff(dir), m.id), ch, out);
   rmLog(modDataBak(dir, m), ch, out);
@@ -1044,7 +1237,8 @@ function removeMod(dir, m, ch = 'mods:log') {
   const rep = path.join(modsOff(dir), '_ersetzt');
   for (const pt of m.parts) {
     const dest = path.join(cur(dir), ...pt.to), pre = `${pt.to.join('_')}.`;
-    if (fs.existsSync(dest)) continue;
+    // Einen fremden Lader (xinput1_4.dll eines anderen Mods) nie zurückholen: der gehört zu etwas, das es nicht mehr gibt.
+    if (pt.loader || fs.existsSync(dest)) continue;
     let files = []; try { files = fs.readdirSync(rep).filter((f) => f.startsWith(pre) && /^\d+$/.test(f.slice(pre.length))).sort(); } catch { /* keine */ }
     if (!files.length) continue;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
@@ -1059,8 +1253,11 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
   const m = MODS.find((x) => x.id === id);
   if (!m) return { ok: false };
   if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  const need = MODS.find((x) => x.requires === m.id && modState(dir, x).state !== 'none');
+  if (need) return { ok: false, msg: M('modNeeded', { m: m.name, o: need.name }) };
   updating = true;
   try {
+    try { backupSaves(dir, 'mod', 'mods:log'); } catch (e) { send('mods:log', `! ${e.message}`); }
     send('mods:log', `▸ ${M('modRemoving', { m: m.name })}`);
     const out = removeMod(dir, m);
     const left = modState(dir, m).state !== 'none';
@@ -1071,4 +1268,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

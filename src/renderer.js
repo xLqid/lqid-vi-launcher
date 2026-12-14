@@ -460,7 +460,30 @@ function renderSaves() {
   if (!savesInfo) return;
   $('#inSaves').value = savesInfo.data;
   $('#savesHint').textContent = t(savesInfo.shared ? 'paths.savesShared' : 'paths.savesOwn');
+  loadBackups();
 }
+// Spielstand-Sicherungen: vor jedem Spielstart und jeder Mod-Änderung angelegt (main.js, backupSaves).
+let backups = [];
+const when = (iso) => (iso ? new Date(iso).toLocaleString(LANG === 'en' ? 'en-GB' : 'de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '?');
+async function loadBackups() {
+  backups = await window.vi.saves.backups();
+  const sel = $('#selBak');
+  sel.innerHTML = backups.length
+    ? backups.map((b) => `<option value="${esc(b.name)}">${esc(t('paths.bakItem', { t: when(b.at), s: when(b.newest) }))}${b.why ? ` (${esc(t(`paths.bakWhy.${b.why}`))})` : ''}</option>`).join('')
+    : `<option value="">${esc(t('paths.bakNone'))}</option>`;
+  $('#btnBakRestore').disabled = !backups.length;
+}
+$('#btnBakOpen').onclick = () => window.vi.saves.openBak();
+$('#btnBakRestore').onclick = async () => {
+  if (running) return toast(t('msg.closeGame'), 'err');
+  const b = backups.find((x) => x.name === $('#selBak').value);
+  if (!b) return;
+  const yes = await ask({ kicker: t('paths.bak'), title: t('paths.bakQ'), text: t('paths.bakQText', { t: when(b.newest || b.at) }), yes: t('paths.bakRestore'), no: t('dlg.later') });
+  if (!yes) return;
+  const r = await window.vi.saves.restore(pdir(), b.name);
+  if (r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+  loadBackups();
+};
 
 // ------------------------------------------------------------ Mods (optional)
 // Jeder Mod einzeln: installieren, aktualisieren, an/aus. Nichts passiert ohne Klick; Updates werden nur angezeigt.
@@ -469,6 +492,17 @@ const MOD_INFO = {
     desc: { de: 'Spiele jede Story-Figur anstelle von Lucia oder Jason: eigenes Gesicht, Körper, Haare und Outfits, Missionen und Zwischensequenzen bleiben. Alle 312 Figuren, eigenes Menü im Spiel mit F5.', en: 'Play any story character in place of Lucia or Jason: their own face, body, hair and outfits, with missions and cutscenes unchanged. All 312 characters, its own in-game menu on F5.' },
     hint: { de: 'Im Spiel: F5 öffnet das Menü des Mods (Xbox-Controller: RB + Steuerkreuz rechts). Nach einem Figurenwechsel einmal speichern und laden.', en: 'In game: F5 opens the mod’s menu (Xbox controller: RB + D-pad right). After changing character, save and load once.' },
     off: { de: 'Ein Spielstand als andere Figur behält deren Kleidung. Vor dem Ausschalten im Spiel: F5 → Mod auf AUS, speichern, laden, Lucia und Jason je einmal spielen, wieder speichern. Erst dann ausschalten.', en: 'A save made as another character keeps their clothes. Before switching off, in game: F5 → Mod OFF, save, load, play as Lucia and Jason once each, save again. Only then switch it off.' },
+  },
+  modmee: {
+    icon: '<circle cx="12" cy="7.5" r="3.5"/><path d="M5 21c.6-4 3.3-6.5 7-6.5s6.4 2.5 7 6.5"/><path d="M16.5 3.5l1.2-1.2M19.5 6.5l1.4-.4M18.8 10l1.2.8"/>',
+    desc: { de: 'Charakter-Editor im Spiel: Gesicht, Körper, Größe, Hautton, Haare, Make-up, Tattoos und Kleidung von Lucia und Jason anpassen oder den ganzen Look einer anderen Figur übernehmen. Läuft auf VISE.', en: 'In-game character editor: reshape Lucia’s and Jason’s face, body, size, skin tone, hair, make-up, tattoos and clothes, or take over another character’s whole look. Runs on VISE.' },
+    hint: { de: 'Im Spiel: F5 öffnet den Editor (Controller: RB halten + Steuerkreuz rechts). „Repair body“ und „Back to the original“ reparieren eine Figur, die unvollständig aussieht. Der Launcher sichert vor jedem Spielstart deine Spielstände (Pfade → Spielstand-Sicherungen).', en: 'In game: F5 opens the editor (controller: hold RB + D-pad right). “Repair body” and “Back to the original” fix a character that looks incomplete. The launcher backs up your saves before every game start (Paths → Save backups).' },
+    off: { de: 'Ein Spielstand kann den geänderten Look behalten. Vor dem Ausschalten im Spiel: F5 → „Back to the original“ für Lucia und Jason, F5 schließen, in einen neuen Platz speichern. Erst dann ausschalten.', en: 'A save can keep the changed look. Before switching off, in game: F5 → “Back to the original” for Lucia and Jason, close F5, save to a new slot. Only then switch it off.' },
+    del: { de: 'Ein Spielstand kann den geänderten Look behalten – ohne Modmee lässt er sich dann nicht mehr reparieren. Vorher im Spiel: F5 → „Back to the original“ für Lucia und Jason, F5 schließen, in einen neuen Platz speichern. Entfernt werden auch deine gespeicherten Figuren und Looks (modmee_characters, modmee_saved) und modmee.ini.', en: 'A save can keep the changed look – without Modmee it can’t be repaired any more. First, in game: F5 → “Back to the original” for Lucia and Jason, close F5, save to a new slot. Your saved characters and looks (modmee_characters, modmee_saved) and modmee.ini are removed too.' },
+  },
+  vise: {
+    icon: '<path d="M4 7l8-4 8 4-8 4-8-4z"/><path d="M4 12l8 4 8-4"/><path d="M4 17l8 4 8-4"/>',
+    desc: { de: 'VI Script Extender: der Lader, auf dem der Modmee Character Editor läuft. Installiert wird nur der Kern – ohne VISEs eigenes Menü (F4/F10) und ohne seine Maus-/Tastatur-Steuerung, damit VODKAs Steuerung bleibt, wie sie ist.', en: 'VI Script Extender: the loader the Modmee Character Editor runs on. Only its core is installed – without VISE’s own menu (F4/F10) and without its mouse/keyboard layer, so VODKA’s controls stay as they are.' },
   },
   kerosene: {
     icon: '<path d="M12 3c1.2 3.4 5 5.3 5 10a5 5 0 0 1-10 0c0-2.2 1-3.7 2.2-4.9.3 1.6 1.1 2.6 2.3 3.1C11 9 11.2 5.8 12 3z"/><path d="M12 21a2.3 2.3 0 0 1-2.3-2.3c0-1.5 1.3-2.3 2.3-3.7 1 1.4 2.3 2.2 2.3 3.7A2.3 2.3 0 0 1 12 21z"/>',
@@ -487,13 +521,17 @@ function renderMods() {
         : m.state === 'off' ? `<span class="mod-badge">${esc(t('mods.off'))}</span>` : `<span class="mod-badge">${esc(t('mods.notInst'))}</span>`;
     const ver = m.state === 'none' ? (m.latest ? t('mods.latest', { v: m.latest.tag }) : '')
       : `${t('mods.installed', { v: m.tag })}${m.update && m.latest ? ` · ${t('mods.newer', { v: m.latest.tag })}` : ''}`;
-    const btns = m.state === 'none'
+    const btns = m.retired
+      ? `<button class="btn ghost danger" data-mod-del="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.remove'))}</button>`
+      : m.state === 'none'
       ? `<button class="btn primary" data-mod-inst="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.install'))}</button>`
       : `${m.update ? `<button class="btn primary" data-mod-inst="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.update'))}</button>` : ''}
          <button class="btn ghost" data-mod-tog="${m.id}" data-on="${m.state === 'on' ? 0 : 1}" ${busyNow ? 'disabled' : ''}>${esc(t(m.state === 'on' ? 'mods.turnOff' : 'mods.turnOn'))}</button>
          <button class="btn ghost danger" data-mod-del="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.remove'))}</button>`;
     const notes = m.update && m.latest?.notes ? `<details class="mod-notes"><summary>${esc(t('mods.whatsNew', { v: m.latest.tag }))}</summary><div class="notes">${notesHtml(m.latest.notes, 25)}</div></details>` : '';
-    const warn = (m.conflicts || []).map((f) => `<div class="mod-warn">⚠ ${esc(t('mods.conflict', { f }))}</div>`).join('') + (m.ok === false ? `<div class="mod-warn">${esc(t('mods.offline'))}</div>` : '');
+    const warn = (m.retired ? `<div class="mod-warn">⚠ ${esc(t('mods.retired'))}</div>` : '')
+      + (m.neededBy?.length ? `<div class="mod-desc mod-hint">${esc(t('mods.base', { m: m.neededBy.map((id) => mods.find((x) => x.id === id)?.name || id).join(', ') }))}</div>` : '')
+      + (m.conflicts || []).map((f) => `<div class="mod-warn">⚠ ${esc(t('mods.conflict', { f }))}</div>`).join('') + (m.ok === false ? `<div class="mod-warn">${esc(t('mods.offline'))}</div>` : '');
     return `<div class="card mod-card">
       <div class="mod-top">
         <div class="mod-ic"><svg viewBox="0 0 24 24">${info.icon || '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 7.5h4.5M18.5 5.5l2 2-2 2M20.5 15.5H16M18 13.5l-2 2 2 2"/>'}</svg></div>
@@ -556,7 +594,8 @@ async function modToggle(id, on) {
 async function modRemove(id) {
   if (running) return toast(t('msg.closeGame'), 'err');
   const m = mods.find((x) => x.id === id);
-  const yes = await ask({ kicker: t('mods.title'), title: t('mods.removeQ', { m: m?.name || id }), text: t('mods.removeText'), yes: t('mods.remove'), no: t('mods.keep') });
+  const del = (MOD_INFO[id] || {}).del;
+  const yes = await ask({ kicker: t('mods.title'), title: t('mods.removeQ', { m: m?.name || id }), text: (del ? `${L2(del)}\n\n` : '') + t('mods.removeText'), yes: t('mods.remove'), no: t('mods.keep') });
   if (!yes) return;
   const log = $('#modsLog'); if (log.dataset.fresh !== '0') { log.innerHTML = ''; log.dataset.fresh = '0'; }
   installing = true; renderMods(); renderTitleStatus();
