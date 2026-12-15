@@ -986,8 +986,10 @@ ipcMain.handle('inst:zip', async (_e, p, dir) => {
 // (dort lädt nichts), Einschalten holt sie ohne neuen Download zurück. Versionen stehen in mods\lqid-mods.json.
 // root: eine Datei, an der das Paket-Verzeichnis in der Zip erkannt wird; parts.from ist relativ dazu.
 const MODS = [
+  // Protagonist Swap: nicht mehr dabei (seit 1.23; der Modmee Character Editor kann Looks anderer Figuren übernehmen).
+  // Steht nur noch da, solange er installiert ist – dann mit „Entfernen“.
   {
-    id: 'protagonist-swap', name: 'Protagonist Swap Mod', by: 'Sweet-Victory',
+    id: 'protagonist-swap', name: 'Protagonist Swap Mod', by: 'Sweet-Victory', retired: true,
     web: 'https://github.com/Sweet-Victory/protagonist-swap-mod',
     api: 'https://api.github.com/repos/Sweet-Victory/protagonist-swap-mod',
     asset: (a) => /^ProtagonistSwapMod.*\.zip$/i.test(a.name),
@@ -1017,7 +1019,7 @@ const MODS = [
       { from: ['plugins', 'modmee_language.example.tsv'], to: ['plugins', 'modmee_language.example.tsv'], opt: true },
     ],
     conflicts: [],
-    requires: 'vise', exclusive: ['protagonist-swap'], replaces: ['kerosene'],
+    requires: 'vise', exclusive: ['protagonist-swap'], replaces: ['kerosene', 'protagonist-swap'],
     extrasDir: ['plugins'], extras: /^modmee([._].*)?$/i,
     // modmee.ini, gespeicherte Figuren und Looks (modmee_characters, modmee_saved, modmee_thumbs), eigene Listen und
     // die geprüften Aussehens-Sicherungen (modmee_appearance_*.txt) – nicht die mitgelieferten Listen.
@@ -1087,7 +1089,7 @@ function writeModsDb(dir, db) { fs.mkdirSync(modsDir(dir), { recursive: true });
 function legacyOff(dir) {
   const old = path.join(modsOff(dir), 'protagonist-swap.dll');
   if (!fs.existsSync(old)) return;
-  const m = MODS[0], to = partOff(dir, m, m.parts[0]);
+  const m = MODS.find((x) => x.id === 'protagonist-swap'), to = partOff(dir, m, m.parts[0]);
   fs.mkdirSync(path.dirname(to), { recursive: true });
   if (!fs.existsSync(to)) fs.renameSync(old, to); else fs.rmSync(old, { force: true });
 }

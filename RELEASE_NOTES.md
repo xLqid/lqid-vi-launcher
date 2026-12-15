@@ -1,3 +1,11 @@
+## LQID VI Launcher 1.23.0
+
+- **Protagonist Swap Mod removed from the launcher.** The Modmee Character Editor covers other characters' looks, and the two clashed anyway (both on F5 and the game's dressing routine). Like Kerosene, an installed Protagonist Swap now only shows a **Remove** button, which deletes it everywhere (switched on, switched off – also when VODKA's own launcher renamed it to `.disabled` –, the previous VODKA version, its `.ini`/`.log` and its settings copy). Installing or switching on Modmee removes it automatically.
+
+### Deutsch
+
+**Protagonist Swap Mod aus dem Launcher genommen.** Der Modmee Character Editor übernimmt Looks anderer Figuren, und die beiden haben sich ohnehin gestört (beide auf F5 und an der Anzieh-Routine des Spiels). Wie bei Kerosene zeigt ein installierter Protagonist Swap nur noch **Entfernen** – das löscht ihn überall (eingeschaltet, ausgeschaltet, auch als `.disabled` aus VODKAs eigenem Launcher, im vorigen VODKA-Stand, seine `.ini`/`.log` und die Einstellungs-Kopie). Modmee installieren oder einschalten entfernt ihn automatisch.
+
 ## LQID VI Launcher 1.22.0
 
 - **All of VODKA's settings in the launcher**, with exactly the keys and values VODKA itself uses (checked against VODKA's `settings.rs`), written to the same `settings.ini` as F10 and VODKA's own launcher: window mode, HDR10, frame rate (now also 20), upscaler (now also XeSS), all six upscaler modes (incl. Ultra Quality / Ultra Performance), sharpening and sharpener, texture detail, frame generator (DLSS/FSR/XeSS), Reflex, Reflex 2 Frame Warp, motion blur, depth of field, the vignettes, dark edges, heat haze, first person, F9 panel size, draw distance, crowd and traffic density, and the quality levels VODKA lists as untested (lighting, shadows, volumetrics, water, trees …). New keys go into the section VODKA uses (`[picture]` / `[untested]`).

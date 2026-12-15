@@ -538,6 +538,7 @@ $('#btnBakRestore').onclick = async () => {
 // Jeder Mod einzeln: installieren, aktualisieren, an/aus. Nichts passiert ohne Klick; Updates werden nur angezeigt.
 const MOD_INFO = {
   'protagonist-swap': {
+    retired: { de: 'Nicht mehr dabei – der Modmee Character Editor übernimmt das (Looks anderer Figuren). Bitte entfernen.', en: 'No longer included – the Modmee Character Editor covers this (other characters’ looks). Please remove it.' },
     desc: { de: 'Spiele jede Story-Figur anstelle von Lucia oder Jason: eigenes Gesicht, Körper, Haare und Outfits, Missionen und Zwischensequenzen bleiben. Alle 312 Figuren, eigenes Menü im Spiel mit F5.', en: 'Play any story character in place of Lucia or Jason: their own face, body, hair and outfits, with missions and cutscenes unchanged. All 312 characters, its own in-game menu on F5.' },
     hint: { de: 'Im Spiel: F5 öffnet das Menü des Mods (Xbox-Controller: RB + Steuerkreuz rechts). Nach einem Figurenwechsel einmal speichern und laden.', en: 'In game: F5 opens the mod’s menu (Xbox controller: RB + D-pad right). After changing character, save and load once.' },
     off: { de: 'Ein Spielstand als andere Figur behält deren Kleidung. Vor dem Ausschalten im Spiel: F5 → Mod auf AUS, speichern, laden, Lucia und Jason je einmal spielen, wieder speichern. Erst dann ausschalten.', en: 'A save made as another character keeps their clothes. Before switching off, in game: F5 → Mod OFF, save, load, play as Lucia and Jason once each, save again. Only then switch it off.' },
@@ -578,7 +579,7 @@ function renderMods() {
          <button class="btn ghost" data-mod-tog="${m.id}" data-on="${m.state === 'on' ? 0 : 1}" ${busyNow ? 'disabled' : ''}>${esc(t(m.state === 'on' ? 'mods.turnOff' : 'mods.turnOn'))}</button>
          <button class="btn ghost danger" data-mod-del="${m.id}" ${busyNow ? 'disabled' : ''}>${esc(t('mods.remove'))}</button>`;
     const notes = m.update && m.latest?.notes ? `<details class="mod-notes"><summary>${esc(t('mods.whatsNew', { v: m.latest.tag }))}</summary><div class="notes">${notesHtml(m.latest.notes, 25)}</div></details>` : '';
-    const warn = (m.retired ? `<div class="mod-warn">⚠ ${esc(t('mods.retired'))}</div>` : '')
+    const warn = (m.retired ? `<div class="mod-warn">⚠ ${esc(info.retired ? L2(info.retired) : t('mods.retired'))}</div>` : '')
       + (m.neededBy?.length ? `<div class="mod-desc mod-hint">${esc(t('mods.base', { m: m.neededBy.map((id) => mods.find((x) => x.id === id)?.name || id).join(', ') }))}</div>` : '')
       + (m.conflicts || []).map((f) => `<div class="mod-warn">⚠ ${esc(t('mods.conflict', { f }))}</div>`).join('') + (m.ok === false ? `<div class="mod-warn">${esc(t('mods.offline'))}</div>` : '');
     return `<div class="card mod-card">
