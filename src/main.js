@@ -1021,16 +1021,18 @@ const MODS = [
     conflicts: [],
     requires: 'vise', exclusive: ['protagonist-swap'], replaces: ['kerosene', 'protagonist-swap'],
     extrasDir: ['plugins'], extras: /^modmee([._].*)?$/i,
-    // modmee.ini, gespeicherte Figuren und Looks (modmee_characters, modmee_saved, modmee_thumbs), eigene Listen und
+    // modmee.ini, gespeicherte Figuren und Looks (modmee_characters, modmee_saved, modmee_thumbs), die auf diesem PC
+    // gelesenen Personen (modmee_people – ohne sie gilt ein kopiertes Gesicht als ungeprüft), eigene Kleidung
+    // (modmee_garments) und Augenfarben (modmee_iris), eigene Listen und
     // die geprüften Aussehens-Sicherungen (modmee_appearance_*.txt) – nicht die mitgelieferten Listen.
     userData: {
       dir: ['plugins'],
       test: (rel) => {
         const r = rel.replace(/\\/g, '/');
-        if (/^modmee_(characters|saved|thumbs|looks)\//i.test(r)) return true;
+        if (/^modmee_(characters|saved|thumbs|looks|people|garments|iris)\//i.test(r)) return true;
         if (r.includes('/')) return false;
         if (/^modmee\.ini$/i.test(r)) return true;
-        if (/^modmee_(controls_default[\w]*\.txt|people\.txt|src_shape\.txt|language\.example\.tsv)$/i.test(r)) return false;
+        if (/^modmee_(controls_default[\w]*\.txt|people\.txt|src_shape\.txt|language\.[\w-]+\.tsv)$/i.test(r)) return false;
         return /^modmee_[\w.-]+\.(txt|tsv|ini|json)$/i.test(r);
       },
     },

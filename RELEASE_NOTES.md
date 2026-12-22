@@ -1,3 +1,11 @@
+## LQID VI Launcher 1.23.1
+
+- **Modmee: copied faces, own clothes and eye colours are kept too.** The settings copy (`mod-settings\modmee`) now also holds the people Modmee has read on this PC (`modmee_people`), the clothes made in its Garment Studio (`modmee_garments`) and the eye colours (`modmee_iris`). Without its person record Modmee treats a copied face as unchecked and leaves it off (log: "copy face: … not worn"), so a lost `modmee_people` folder meant the old face after an update. The language lists Modmee ships (`modmee_language.*.tsv`) are no longer mistaken for your own files.
+
+### Deutsch
+
+**Modmee: kopierte Gesichter, eigene Kleidung und Augenfarben bleiben jetzt auch erhalten.** Die Einstellungs-Kopie (`mod-settings\modmee`) enthält jetzt auch die Personen, die Modmee auf diesem PC gelesen hat (`modmee_people`), die im Garment Studio gemachte Kleidung (`modmee_garments`) und die Augenfarben (`modmee_iris`). Ohne den Personen-Eintrag gilt ein kopiertes Gesicht für Modmee als ungeprüft und wird nicht angezogen (Log: „copy face: … not worn“) – ein verlorener `modmee_people`-Ordner hieß nach einem Update also das alte Gesicht. Die mitgelieferten Sprachlisten (`modmee_language.*.tsv`) gelten nicht mehr als eigene Dateien.
+
 ## LQID VI Launcher 1.23.0
 
 - **Protagonist Swap Mod removed from the launcher.** The Modmee Character Editor covers other characters' looks, and the two clashed anyway (both on F5 and the game's dressing routine). Like Kerosene, an installed Protagonist Swap now only shows a **Remove** button, which deletes it everywhere (switched on, switched off – also when VODKA's own launcher renamed it to `.disabled` –, the previous VODKA version, its `.ini`/`.log` and its settings copy). Installing or switching on Modmee removes it automatically.
