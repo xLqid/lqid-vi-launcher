@@ -21,6 +21,6 @@ contextBridge.exposeInMainWorld('vi', {
   nr: { status: (d) => ipcRenderer.invoke('nr:status', d), install: (d) => ipcRenderer.invoke('nr:install', d) },
   saves: { sync: (d) => ipcRenderer.invoke('saves:sync', d), backups: () => ipcRenderer.invoke('saves:backups'), restore: (d, n) => ipcRenderer.invoke('saves:restore', d, n), openBak: () => ipcRenderer.send('saves:openBak') },
   mods: { list: (d) => ipcRenderer.invoke('mods:list', d), check: (d) => ipcRenderer.invoke('mods:check', d), install: (d, id) => ipcRenderer.invoke('mods:install', d, id), toggle: (d, id, on) => ipcRenderer.invoke('mods:toggle', d, id, on), remove: (d, id) => ipcRenderer.invoke('mods:remove', d, id), open: (d) => ipcRenderer.send('mods:open', d) },
-  upd: { check: (p, dir) => ipcRenderer.invoke('upd:check', p, dir), run: (p, dir) => ipcRenderer.invoke('upd:run', p, dir), open: (u) => ipcRenderer.send('sys:open', u), history: (p, dir) => ipcRenderer.invoke('upd:history', p, dir), rollback: (p, dir) => ipcRenderer.invoke('upd:rollback', p, dir) },
+  upd: { check: (p, dir) => ipcRenderer.invoke('upd:check', p, dir), run: (p, dir) => ipcRenderer.invoke('upd:run', p, dir), open: (u) => ipcRenderer.send('sys:open', u), history: (p, dir) => ipcRenderer.invoke('upd:history', p, dir), rollback: (p, dir) => ipcRenderer.invoke('upd:rollback', p, dir), testSource: (u) => ipcRenderer.invoke('src:test', u) },
   on: (ch, fn) => ipcRenderer.on(ch, (_e, d) => fn(d)),
 });

@@ -73,6 +73,7 @@ const MSG = {
   notInst:   ['{p} ist noch nicht installiert – unter „{p} installieren“ einrichten.', '{p} is not installed yet – set it up under “Install {p}”.'],
   offline:   ['Keine Verbindung zu {h}', 'No connection to {h}'],
   viaMirror: ['{a} nicht erreichbar – Liste von {h}', '{a} not reachable – list from {h}'],
+  viaCustom: ['Eigene Quelle: {h} · {r}', 'Own source: {h} · {r}'],
   nvV:       ['NVIDIA: Shader-Profil im Treiber für vodka.exe (vodka.exe nvprofile – Windows fragt eventuell nach Admin-Rechten) …', 'NVIDIA: driver shader profile for vodka.exe (vodka.exe nvprofile – Windows may ask for admin rights) …'],
   nvFail:    ['Treiber-Einstellung nicht gesetzt (abgelehnt?) – später erneut über „Prüfen & reparieren“.', 'Driver setting not set (declined?) – retry later via “Check & repair”.'],
   local:     ['{p} aus eigener Datei installieren: {f}', 'Installing {p} from your own file: {f}'],
@@ -711,7 +712,9 @@ const wantPre = () => readCfg().pkgPre === 'on';
 function pickReleases(list, src, p = 'vodka') {
   const P = pr(p), pre = wantPre();
   return list.filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen/i.test(x.name || '') && P.tagOk(x.tag_name)).map((x) => {
-    const a = (x.assets || []).find((f) => P.asset(f) && f.size > 0);
+    // Eigene Quellen (Forks): auch ein anders benanntes Windows-x64-Zip; vodka.exe muss trotzdem drin sein (findPkg).
+    const fits = (f) => P.asset(f) || (src.custom && /win(dows)?[-_ .]?(x86[-_]?|x|amd)?64.*\.zip$/i.test(f.name));
+    const a = (x.assets || []).find((f) => fits(f) && f.size > 0);
     if (!a) return null;
     // SHA-256: GitHub nennt sie am Anhang; sonst die Release-Notiz (Tabelle „| `datei.zip` | … | `SHA` |“ oder Zeile
     // „datei.zip   SHA“), sonst SHA256SUMS.txt beim Download.
@@ -721,20 +724,54 @@ function pickReleases(list, src, p = 'vodka') {
     return { tag: x.tag_name, name: x.name || x.tag_name, date: x.published_at, url: a.browser_download_url, size: a.size, sha, sums: sums && sums.browser_download_url, file: a.name, host: src.host, notes: String(x.body || '').slice(0, 6000) };
   }).filter(Boolean).sort((q, r) => new Date(r.date) - new Date(q.date));
 }
+// Eigene Quellen (Einstellung customSources: [{ url, on }]): GitHub ("owner/repo" oder github.com-Adresse) oder ein
+// Gitea-/Forgejo-Server (z. B. Codeberg) – https-Adresse eines Repos. Sie kommen vor den eingebauten Quellen dran.
+function parseSource(raw) {
+  let u = String(raw || '').trim().replace(/\.git$/i, '').replace(/\/+$/, '');
+  if (!u) return { error: 'empty' };
+  if (/^[\w.-]+\/[\w.-]+$/.test(u)) u = `https://github.com/${u}`;
+  let url;
+  try { url = new URL(u); } catch { return { error: 'url' }; }
+  if (url.protocol !== 'https:') return { error: 'https' };
+  const [owner, repo] = url.pathname.split('/').filter(Boolean);
+  if (!owner || !repo) return { error: 'repo' };
+  const id = `${owner}/${repo}`;
+  if (/^(www\.)?github\.com$/i.test(url.hostname))
+    return { id, host: 'GitHub', web: `https://github.com/${id}`, api: `https://api.github.com/repos/${id}`, kind: 'github', custom: true };
+  return { id, host: url.hostname, web: `${url.origin}/${id}`, api: `${url.origin}/api/v1/repos/${id}`, kind: 'gitea', custom: true };
+}
+const customSources = () => (Array.isArray(readCfg().customSources) ? readCfg().customSources : [])
+  .filter((x) => x && x.on !== false).map((x) => parseSource(x.url)).filter((x) => !x.error);
+const sourcesFor = (p) => [...customSources(), ...pr(p).sources];
 async function releasesFrom(src, p) {
   const url = src.kind === 'github' ? `${src.api}/releases?per_page=60` : `${src.api}/releases?limit=50`;
   const r = await fetch(url, { headers: src.kind === 'github' ? { ...UA, Accept: 'application/vnd.github+json' } : UA, signal: AbortSignal.timeout(20000) });
   if (!r.ok) throw new Error(`${src.host} ${r.status}`);
-  return pickReleases(await r.json(), src, p);
+  const list = await r.json();
+  if (!Array.isArray(list)) throw new Error(`${src.host}: keine Release-Liste`);
+  return pickReleases(list, src, p);
 }
-// Die Releases, neueste zuerst, und woher sie kamen.
+// Die Releases, neueste zuerst, und woher sie kamen. Eine Quelle ohne passendes Paket gilt als leer: weiter zur nächsten.
 async function releases(p) {
   let err;
-  for (const src of pr(p).sources) {
-    try { return { list: await releasesFrom(src, p), src }; } catch (e) { err = e; }
+  for (const src of sourcesFor(p)) {
+    try {
+      const list = await releasesFrom(src, p);
+      if (list.length || !src.custom) return { list, src };
+      err = new Error(`${src.host}: kein passendes Paket`);
+    } catch (e) { err = e; }
   }
   throw err || new Error('offline');
 }
+// „Prüfen“ bei einer eigenen Quelle: erreichbar? Wie viele passende Pakete, welches ist das neueste?
+ipcMain.handle('src:test', async (_e, raw) => {
+  const src = parseSource(raw);
+  if (src.error) return { ok: false, error: src.error };
+  try {
+    const list = await releasesFrom(src, 'vodka');
+    return { ok: true, host: src.host, id: src.id, count: list.length, newest: list[0] ? list[0].tag : '' };
+  } catch (e) { return { ok: false, host: src.host, id: src.id, error: 'net', msg: String(e.message || e) }; }
+});
 
 // ------------------------------------------------------------ Installieren, Update, vorherige Version
 function version(d) {
@@ -771,6 +808,7 @@ async function install(p, dir, ch, local) {
   } else {
     const { list, src } = await releases(P.id);
     if (src.mirror) send(ch, `! ${M('viaMirror', { a: P.sources[0].host, h: src.host })}`);
+    else if (src.custom) send(ch, `· ${M('viaCustom', { h: src.host, r: src.id })}`);
     rel = list[0];
     if (!rel) { send(ch, `✗ ${M('noRel', { p: P.name })}`); return false; }
     send(ch, `▸ ${M('dl', { p: P.name, tag: rel.tag, mb: (rel.size / 1048576).toFixed(1), host: rel.host })}`);
@@ -816,7 +854,7 @@ async function check(p, dir) {
   if (!fs.existsSync(path.join(cur(dir), P.exe))) return { ok: false, msg: M('notInst', { p: P.name }) };
   const v = version(cur(dir)) || {};
   let list, src;
-  try { ({ list, src } = await releases(P.id)); } catch { return { ok: false, msg: M('offline', { h: P.sources.map((x) => x.host).join(', ') }), hash: v.tag || '–', date: v.date, subject: v.name || '' }; }
+  try { ({ list, src } = await releases(P.id)); } catch { return { ok: false, msg: M('offline', { h: sourcesFor(P.id).map((x) => x.host).join(', ') }), hash: v.tag || '–', date: v.date, subject: v.name || '' }; }
   // Derselbe Name neu hochgeladen (andere SHA-256, z. B. ein reparierter Build) zählt als Update.
   const reup = (x) => x.tag === v.tag && x.sha && v.sha256 && x.sha.toLowerCase() !== v.sha256.toLowerCase();
   // Kennt die Quelle die installierte Version gar nicht (sie kam von woanders oder aus einer Zip mit anderem Namen),
@@ -826,7 +864,7 @@ async function check(p, dir) {
   const newer = !v.tag ? list.slice(0, 1)
     : !known && !src.mirror ? list.slice(0, 1)
       : list.filter((x) => reup(x) || (x.tag !== v.tag && new Date(x.date) > new Date(v.date || 0)));
-  return { ok: true, source: { id: src.id, host: src.host, web: src.web, mirror: !!src.mirror }, hash: v.tag || v.name || '?', date: v.date, subject: v.name || '',
+  return { ok: true, source: { id: src.id, host: src.host, web: src.web, mirror: !!src.mirror, custom: !!src.custom }, hash: v.tag || v.name || '?', date: v.date, subject: v.name || '',
     behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name, notes: x.notes || '' })) };
 }
 
@@ -1382,4 +1420,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { parseSource, sourcesFor, releases, NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

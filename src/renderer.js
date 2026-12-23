@@ -63,7 +63,7 @@ function setLang(lang, persist = true) {
   buildControls(); renderSettings(); syncControls();
   $('#playLabel').textContent = running ? t('play.stop') : t('play.play');
   if (upd) renderUpdates(); else renderTitleStatus();
-  renderInst(); renderSrc(); if (typeof renderSaves === 'function') renderSaves(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
+  renderInst(); renderSrc(); if (typeof renderCsrc === 'function') renderCsrc(); if (typeof renderSaves === 'function') renderSaves(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -265,10 +265,66 @@ function renderSrc() {
   const st = !upd ? '' : upd.ok ? `  <span class="ok">${esc(t('proj.conn'))}</span>` : `  <span class="bad">${esc(t('proj.noConn'))}</span>`;
   const web = s?.web || P().web;
   const host = s?.host || P().host;
-  const repo = s ? (s.mirror ? `${s.id} ${t('proj.copy')}` : s.id) : P().repo;
+  const repo = s ? (s.mirror ? `${s.id} ${t('proj.copy')}` : s.custom ? `${s.id} ${t('csrc.tag')}` : s.id) : P().repo;
   $('#projSrcV').innerHTML = `<b>${esc(host)}</b> · ${esc(repo)}${st}`;
   $('#projSrc').title = web;
   $('#projSrc').onclick = () => window.vi.upd.open(web);
+}
+// ------------------------------------------------------------ Eigene Quellen (GitHub oder Gitea/Forgejo, vor den eingebauten)
+const csrcList = () => (Array.isArray(cfg.customSources) ? cfg.customSources : []);
+function csrcErr(r) {
+  return r.error === 'net' ? t('csrc.net', { m: r.msg || '' }) : t('csrc.err.' + (r.error || 'url'));
+}
+function csrcShow(r) {
+  const el = $('#csrcRes');
+  el.className = 'muted csrc-res ' + (r ? (r.ok && r.count ? 'ok' : 'bad') : '');
+  el.textContent = !r ? '' : !r.ok ? csrcErr(r)
+    : r.count ? t('csrc.found', { h: r.host, r: r.id, n: r.count, v: r.newest }) : t('csrc.empty', { h: r.host, r: r.id });
+}
+function renderCsrc() {
+  const list = csrcList(), box = $('#csrcList');
+  if (!box) return;
+  $('#csrcCount').textContent = list.length ? t('csrc.count', { n: list.filter((x) => x.on !== false).length, m: list.length }) : '';
+  box.innerHTML = list.length ? '' : `<div class="muted" style="padding:6px 0">${esc(t('csrc.none'))}</div>`;
+  list.forEach((x, i) => {
+    const row = document.createElement('div');
+    row.className = 'csrc-row' + (x.on === false ? ' off' : '');
+    row.innerHTML = `<span class="u" title="${esc(x.url)}">${esc(x.url)}</span><span class="st">${i === 0 ? esc(t('csrc.first')) : ''}</span>` +
+      `<button class="btn ghost sm" data-a="up" ${i === 0 ? 'disabled' : ''}>↑</button>` +
+      `<button class="btn ghost sm" data-a="test">${esc(t('csrc.test'))}</button>` +
+      `<button class="btn ghost sm" data-a="on">${esc(x.on === false ? t('csrc.on') : t('csrc.off'))}</button>` +
+      `<button class="btn ghost sm danger" data-a="del">${esc(t('csrc.del'))}</button>`;
+    row.querySelectorAll('button').forEach((b) => { b.onclick = async () => {
+      const l = csrcList().slice();
+      if (b.dataset.a === 'test') { b.disabled = true; csrcShow(await window.vi.upd.testSource(x.url)); b.disabled = false; return; }
+      if (b.dataset.a === 'up' && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]];
+      if (b.dataset.a === 'on') l[i] = { ...l[i], on: l[i].on === false };
+      if (b.dataset.a === 'del') l.splice(i, 1);
+      cfg.customSources = l; save(); renderCsrc(); checkUpdates();
+    }; });
+    box.appendChild(row);
+  });
+}
+function bindCsrc() {
+  if (!$('#btnCsrcAdd')) return;
+  $('#btnCsrcTest').onclick = async () => {
+    const u = $('#inCsrc').value.trim(); if (!u) return;
+    $('#btnCsrcTest').disabled = true; csrcShow({ ok: true, count: 0, host: '…', id: '' }); $('#csrcRes').textContent = t('csrc.testing');
+    csrcShow(await window.vi.upd.testSource(u)); $('#btnCsrcTest').disabled = false;
+  };
+  $('#btnCsrcAdd').onclick = async () => {
+    const u = $('#inCsrc').value.trim(); if (!u) return;
+    if (csrcList().some((x) => x.url === u)) { csrcShow({ ok: false, error: 'dup' }); return; }
+    $('#btnCsrcAdd').disabled = true;
+    const r = await window.vi.upd.testSource(u);
+    $('#btnCsrcAdd').disabled = false;
+    csrcShow(r);
+    if (!r.ok && r.error !== 'net') return;       // Tippfehler: nicht speichern; offline: trotzdem speichern
+    cfg.customSources = [...csrcList(), { url: u, on: true }]; save();
+    $('#inCsrc').value = ''; renderCsrc(); checkUpdates(true);
+  };
+  $('#inCsrc').onkeydown = (e) => { if (e.key === 'Enter') $('#btnCsrcAdd').click(); };
+  renderCsrc();
 }
 // Rückfrage im Launcher-Stil
 function ask({ kicker, title, text, list, yes, no }) {
@@ -712,7 +768,7 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   if (!cfg.pkgPre) { cfg.pkgPre = 'off'; save(); }
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
-  bindPaths(); applyProject(); applyBanner(); renderSrc();
+  bindPaths(); applyProject(); applyBanner(); renderSrc(); bindCsrc();
   checkInst();
   await loadMenu();
   renderTitleStatus();

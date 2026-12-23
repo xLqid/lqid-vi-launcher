@@ -439,3 +439,15 @@ body.running .play svg { fill: none; stroke: #fff; }
 .nr-side { display: flex; align-items: center; gap: 10px; }
 .nr-bar { width: 140px; height: 6px; border-radius: 3px; background: var(--line2); overflow: hidden; }
 .nr-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--pink), #ff9a3c); }
+
+/* Eigene Quellen */
+.csrc-hint { margin: 0 0 10px; font-size: 12px; line-height: 1.5; }
+.csrc-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.csrc-row:last-child { border-bottom: 0; }
+.csrc-row .u { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.csrc-row.off .u { opacity: .45; text-decoration: line-through; }
+.csrc-row .st { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.csrc-add { margin-top: 10px; }
+.csrc-res { margin-top: 8px; font-size: 12px; min-height: 16px; }
+.csrc-res.ok { color: var(--ok, #6ee7a8); }
+.csrc-res.bad { color: var(--bad, #ff7a8a); }

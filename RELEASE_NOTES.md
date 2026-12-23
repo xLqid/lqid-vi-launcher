@@ -1,3 +1,11 @@
+## LQID VI Launcher 1.24.0
+
+- **Own update sources.** The Updates page has a new "Own sources" card: add a GitHub repo ("owner/repo" or a github.com address) or a repo on a Gitea/Forgejo server such as Codeberg (https address). Your sources are asked in your order, before the built-in ones; each can be tested, moved up, turned off or removed. A source counts only if it offers a Windows x64 zip with `vodka.exe` (forks may name the zip differently); otherwise the next one is asked. SHA-256 checks stay as before. The Source line shows "(own source)" when an update came from one of yours.
+
+### Deutsch
+
+**Eigene Update-Quellen.** Auf der Updates-Seite gibt es die neue Karte „Eigene Quellen“: Dort trägst du ein GitHub-Repo („besitzer/repo“ oder github.com-Adresse) oder ein Repo auf einem Gitea-/Forgejo-Server wie Codeberg (https-Adresse) ein. Deine Quellen werden in deiner Reihenfolge vor den eingebauten gefragt; jede lässt sich prüfen, nach oben schieben, ausschalten oder entfernen. Eine Quelle zählt nur, wenn sie ein Windows-x64-Zip mit `vodka.exe` anbietet (bei Forks darf das Zip anders heißen) – sonst kommt die nächste dran. Die SHA-256-Prüfung bleibt wie bisher. In der Quellen-Zeile steht „(eigene Quelle)“, wenn das Update von einer deiner Quellen kam.
+
 ## LQID VI Launcher 1.23.1
 
 - **Modmee: copied faces, own clothes and eye colours are kept too.** The settings copy (`mod-settings\modmee`) now also holds the people Modmee has read on this PC (`modmee_people`), the clothes made in its Garment Studio (`modmee_garments`) and the eye colours (`modmee_iris`). Without its person record Modmee treats a copied face as unchecked and leaves it off (log: "copy face: … not worn"), so a lost `modmee_people` folder meant the old face after an update. The language lists Modmee ships (`modmee_language.*.tsv`) are no longer mistaken for your own files.
