@@ -1,7 +1,7 @@
 {
   "name": "lqid-vi-launcher",
   "productName": "LQID VI Launcher",
-  "version": "1.24.0",
+  "version": "1.25.0",
   "description": "Launcher for VODKA (GTA VI on PC): play, settings, updates, install",
   "author": "Lqid",
   "main": "src/main.js",

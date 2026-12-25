@@ -1,3 +1,17 @@
+## LQID VI Launcher 1.25.0
+
+- **Tequila instead of VODKA.** The launcher now runs [Tequila](https://github.com/recompdev/tequila), a fork of VODKA for NVIDIA RTX with the same start command, the same `LARP_*` settings and the same `settings.ini`. An existing VODKA install is offered Tequila as an update (`tequila-win64.zip`, SHA-256 checked) into the same folder: saves, settings (F10), runtime files, DLSS 5, mods and mod settings stay.
+- **VODKA removed completely.** After the switch the launcher offers to delete everything of VODKA: the previous VODKA version, VODKA's shader caches and all files of VODKA's own launcher (in `%APPDATA%` and `%LOCALAPPDATA%`). It lists every entry first. Never touched: saves with `settings.ini`, mod settings, disabled mods and Tequila itself. Saves keep their place even without VODKA's launcher. If you decline, the Updates page keeps a "VODKA leftovers" card.
+- Own sources now apply to Tequila; old VODKA entries are no longer used.
+
+### Deutsch
+
+**Tequila statt VODKA.** Der Launcher startet jetzt [Tequila](https://github.com/recompdev/tequila), einen Fork von VODKA für NVIDIA RTX mit demselben Startaufruf, denselben `LARP_*`-Einstellungen und derselben `settings.ini`. Eine vorhandene VODKA-Installation bekommt Tequila als Update angeboten (`tequila-win64.zip`, SHA-256 geprüft) – im selben Ordner: Spielstände, Einstellungen (F10), Laufzeitdateien, DLSS 5, Mods und Mod-Einstellungen bleiben.
+
+**VODKA restlos entfernt.** Nach dem Wechsel bietet der Launcher an, alles von VODKA zu löschen: den vorigen VODKA-Stand, VODKAs Shader-Caches und alle Dateien von VODKAs eigenem Launcher (in `%APPDATA%` und `%LOCALAPPDATA%`). Er zeigt vorher jeden Eintrag. Nie angefasst: Spielstände samt `settings.ini`, Mod-Einstellungen, ausgeschaltete Mods und Tequila selbst. Die Spielstände bleiben auch ohne VODKAs Launcher an ihrem Ort. Lehnst du ab, bleibt auf der Updates-Seite die Karte „VODKA-Reste“.
+
+Eigene Quellen gelten jetzt für Tequila; alte VODKA-Einträge werden nicht mehr benutzt.
+
 ## LQID VI Launcher 1.24.0
 
 - **Own update sources.** The Updates page has a new "Own sources" card: add a GitHub repo ("owner/repo" or a github.com address) or a repo on a Gitea/Forgejo server such as Codeberg (https address). Your sources are asked in your order, before the built-in ones; each can be tested, moved up, turned off or removed. A source counts only if it offers a Windows x64 zip with `vodka.exe` (forks may name the zip differently); otherwise the next one is asked. SHA-256 checks stay as before. The Source line shows "(own source)" when an update came from one of yours.

@@ -43,7 +43,7 @@
           <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg><span data-i18n="nav.paths">Pfade</span>
         </button>
         <button class="nav-item" data-page="inst">
-          <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-i18n="nav.inst">VODKA installieren</span>
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14"/></svg><span data-i18n="nav.inst">Tequila installieren</span>
         </button>
 
         <div class="lang">
@@ -58,7 +58,7 @@
         <div class="ss-title" data-i18n="sys.title">SYSTEM</div>
         <div class="ss-row" id="stHags"><i></i><span data-i18n="sys.hags">GPU-Planung</span></div>
         <div class="ss-row" id="stDlss"><i></i><span data-i18n="sys.dlss">DLSS-Dateien</span></div>
-        <div class="ss-row" id="stBuilt"><i></i><span data-i18n="sys.built">VODKA installiert</span></div>
+        <div class="ss-row" id="stBuilt"><i></i><span data-i18n="sys.built">Tequila installiert</span></div>
         <div class="ss-row" id="stGame"><i></i><span data-i18n="sys.game">Spiel gefunden</span></div>
         <div class="ss-ver" id="ssVer" data-i18n="sys.ver">Version …</div>
         <div class="ss-self" id="ssSelf"></div>
@@ -86,7 +86,7 @@
           </svg>
           <div class="grid"></div>
           <div class="hero-text">
-            <div class="kicker" id="heroKicker">VODKA · NVIDIA RTX</div>
+            <div class="kicker" id="heroKicker">Tequila · NVIDIA RTX</div>
             <h1>GTA <span>VI</span></h1>
             <div class="hero-sub" id="heroSub"></div>
           </div>
@@ -153,6 +153,12 @@
             <button class="btn primary" id="btnUpdate" disabled data-i18n="upd.install">Update installieren</button>
           </div>
           <button class="ver-src" id="projSrc" title=""><span class="ps-k" data-i18n="proj.src">Quelle</span><span id="projSrcV">–</span></button>
+        </div>
+        <div class="card hidden" id="vodkaCard">
+          <div class="card-head"><span class="ch-title" data-i18n="vdk.title">VODKA-Reste</span></div>
+          <p class="muted csrc-hint" data-i18n="vdk.hint"></p>
+          <ul class="vdk-list" id="vodkaList"></ul>
+          <button class="btn primary" id="btnVodkaDel" data-i18n="vdk.yes">VODKA restlos entfernen</button>
         </div>
         <div class="card">
           <div class="card-head"><span class="ch-title" data-i18n="csrc.title">Eigene Quellen</span><span class="muted" id="csrcCount"></span></div>
@@ -222,9 +228,9 @@
         </div>
       </section>
 
-      <!-- VODKA INSTALLIEREN -->
+      <!-- TEQUILA INSTALLIEREN -->
       <section class="page" id="page-inst">
-        <h2 class="page-title" data-i18n="inst.title">VODKA installieren</h2>
+        <h2 class="page-title" data-i18n="inst.title">Tequila installieren</h2>
         <p class="page-sub" data-i18n="inst.sub"></p>
         <div class="card">
           <div class="field">

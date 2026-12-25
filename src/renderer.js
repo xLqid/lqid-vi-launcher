@@ -9,7 +9,7 @@ const OPTIONS = {
 // Die beiden Projekte. PROJECT (i18n.js) ist das gewählte; jedes hat seinen eigenen Ordner, eigene Einstellungen, Quelle,
 // Updates und Installation. Das Spiel (game_scarlett_master.exe) ist dasselbe.
 const PROJ = {
-  vodka: { name: 'VODKA', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', kicker: 'VODKA · NVIDIA RTX', host: 'GitHub', repo: 'skuza-oss/vodka', web: 'https://github.com/skuza-oss/vodka', steps: ['pkg', 'rt', 'setup'] },
+  vodka: { name: 'Tequila', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', kicker: 'Tequila · NVIDIA RTX', host: 'GitHub', repo: 'recompdev/tequila', web: 'https://github.com/recompdev/tequila', steps: ['pkg', 'rt', 'setup'] },
 };
 const P = () => PROJ.vodka;
 const dirOf = (p) => cfg[PROJ[p].dirKey] || PROJ[p].def;
@@ -63,7 +63,7 @@ function setLang(lang, persist = true) {
   buildControls(); renderSettings(); syncControls();
   $('#playLabel').textContent = running ? t('play.stop') : t('play.play');
   if (upd) renderUpdates(); else renderTitleStatus();
-  renderInst(); renderSrc(); if (typeof renderCsrc === 'function') renderCsrc(); if (typeof renderSaves === 'function') renderSaves(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
+  renderInst(); renderSrc(); if (typeof renderCsrc === 'function') { renderCsrc(); renderBuild(); } if (typeof renderSaves === 'function') renderSaves(); if (typeof renderMods === 'function' && $('#modList')) renderMods();
 }
 $$('#langSeg button').forEach((b) => (b.onclick = () => setLang(b.dataset.lang)));
 
@@ -270,8 +270,36 @@ function renderSrc() {
   $('#projSrc').title = web;
   $('#projSrc').onclick = () => window.vi.upd.open(web);
 }
+// ------------------------------------------------------------ Tequila statt VODKA: Wechsel und VODKA-Reste
+const curBuild = () => 'tequila';
+let leftovers = [];
+async function renderBuild() {
+  const card = $('#vodkaCard'); if (!card) return;
+  leftovers = await window.vi.vodka.leftovers(pdir()).catch(() => []);
+  card.classList.toggle('hidden', !leftovers.length);
+  $('#vodkaList').innerHTML = leftovers.map((x) => `<li>${esc(x)}</li>`).join('');
+}
+async function removeVodka(askFirst = true) {
+  leftovers = await window.vi.vodka.leftovers(pdir()).catch(() => []);
+  if (!leftovers.length) return;
+  if (running) return toast(t('msg.closeGame'), 'err');
+  if (askFirst) {
+    const ok = await ask({ kicker: 'VODKA', title: t('vdk.askT'), text: t('vdk.askX'), list: leftovers.map((x) => ({ hash: '✕', subject: x })), yes: t('vdk.yes'), no: t('vdk.no') });
+    if (!ok) return renderBuild();
+  }
+  const r = await busy(() => window.vi.vodka.remove(pdir()));
+  if (r && r.msg) toast(r.msg, r.ok ? 'ok' : 'err');
+  renderBuild();
+}
+function bindBuild() {
+  if ($('#btnVodkaDel')) $('#btnVodkaDel').onclick = () => removeVodka(true);
+  renderBuild();
+}
 // ------------------------------------------------------------ Eigene Quellen (GitHub oder Gitea/Forgejo, vor den eingebauten)
-const csrcList = () => (Array.isArray(cfg.customSources) ? cfg.customSources : []);
+const csrcAll = () => (Array.isArray(cfg.customSources) ? cfg.customSources : []);
+const csrcList = () => csrcAll().filter((x) => x.build === curBuild());
+// Die Liste des gewählten Builds ersetzen, die des anderen Builds bleibt stehen.
+const csrcSet = (l) => { cfg.customSources = [...csrcAll().filter((x) => x.build !== curBuild()), ...l.map((x) => ({ ...x, build: curBuild() }))]; };
 function csrcErr(r) {
   return r.error === 'net' ? t('csrc.net', { m: r.msg || '' }) : t('csrc.err.' + (r.error || 'url'));
 }
@@ -300,7 +328,7 @@ function renderCsrc() {
       if (b.dataset.a === 'up' && i > 0) [l[i - 1], l[i]] = [l[i], l[i - 1]];
       if (b.dataset.a === 'on') l[i] = { ...l[i], on: l[i].on === false };
       if (b.dataset.a === 'del') l.splice(i, 1);
-      cfg.customSources = l; save(); renderCsrc(); checkUpdates();
+      csrcSet(l); save(); renderCsrc(); checkUpdates();
     }; });
     box.appendChild(row);
   });
@@ -320,7 +348,7 @@ function bindCsrc() {
     $('#btnCsrcAdd').disabled = false;
     csrcShow(r);
     if (!r.ok && r.error !== 'net') return;       // Tippfehler: nicht speichern; offline: trotzdem speichern
-    cfg.customSources = [...csrcList(), { url: u, on: true }]; save();
+    csrcSet([...csrcList(), { url: u, on: true }]); save();
     $('#inCsrc').value = ''; renderCsrc(); checkUpdates(true);
   };
   $('#inCsrc').onkeydown = (e) => { if (e.key === 'Enter') $('#btnCsrcAdd').click(); };
@@ -374,7 +402,7 @@ async function checkUpdates(manual = false) {
   if (p !== PROJECT) return;                     // inzwischen umgeschaltet: das neue Projekt prüft selbst
   upd = r;
   $('#btnCheck').disabled = false;
-  renderSrc(); renderUpdates(); renderHistory();
+  renderSrc(); renderUpdates(); renderHistory(); renderBuild();
   if (upd.ok && upd.source?.mirror && manual) toast(t('src.mirrorUsed'), 'err');
   // „Updates automatisch“ (nur wenn eingeschaltet): neue Versionen ohne Nachfrage holen, solange das Spiel nicht läuft.
   if (cfg.pkgAuto === 'on' && upd.ok && upd.behind > 0 && !running && !updating && !isSkipped()) {
@@ -448,8 +476,10 @@ async function busy(fn) {
 async function installUpdate() {
   if (!upd?.ok || upd.behind === 0 || updating) return;
   if (running) return toast(t('msg.closeGame'), 'err');
-  await busy(() => window.vi.upd.run(PROJECT, pdir()));
-  checkUpdates();
+  const wasSwap = !!upd.swap;
+  const r = await busy(() => window.vi.upd.run(PROJECT, pdir()));
+  await checkUpdates();
+  if (wasSwap && r && r.ok) await removeVodka(true);
 }
 
 // Vorherige Version (liegt in <Ordner>\previous)
@@ -768,7 +798,7 @@ window.vi.on('self:progress', (f) => { $('#ssSelf').textContent = t('self.dl', {
   if (!cfg.pkgPre) { cfg.pkgPre = 'off'; save(); }
   setLang(cfg.lang || 'de', false);
   if (cfg.banner) { const kept = await window.vi.sys.importImage(cfg.banner); if (kept && kept !== cfg.banner) { cfg.banner = kept; save(); } }
-  bindPaths(); applyProject(); applyBanner(); renderSrc(); bindCsrc();
+  bindPaths(); applyProject(); applyBanner(); renderSrc(); bindCsrc(); bindBuild();
   checkInst();
   await loadMenu();
   renderTitleStatus();

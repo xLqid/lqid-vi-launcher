@@ -24,12 +24,9 @@ const WIN_FILE = path.join(CFG_DIR, 'window.json');
 
 const PROJ = {
   vodka: {
-    id: 'vodka', name: 'VODKA', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', exe: 'vodka.exe', proc: 'vodka.exe',
+    id: 'vodka', name: 'Tequila', dirKey: 'vodkaDir', def: 'C:\\Dev\\vodka', exe: 'tequila.exe', proc: 'tequila.exe',
     settings: 'lqid-vodka-settings.txt',
-    sources: [
-      { id: 'skuza-oss/vodka', host: 'GitHub', web: 'https://github.com/skuza-oss/vodka', api: 'https://api.github.com/repos/skuza-oss/vodka', kind: 'github' },
-      { id: 'skuza/vodka', host: 'GTA HUB', web: 'https://git.gtahub.st/skuza/vodka', api: 'https://git.gtahub.st/api/v1/repos/skuza/vodka', kind: 'gitea', mirror: true },
-    ],
+    sources: [{ id: 'recompdev/tequila', host: 'GitHub', web: 'https://github.com/recompdev/tequila', api: 'https://api.github.com/repos/recompdev/tequila', kind: 'github' }],
     // Alles neben vodka.exe, was nicht aus der Zip kommt: Laufzeitdateien von get-runtimes.ps1, VI-Ultrawides
     // uw-options.ini, die automatisch angelegte bindings.ini, Mods, die Einstellungen des MFG-Unlockers.
     keep: [['D3D12'], ['dlss'], ['dlss-int8'], ['streamline'], ['mfg'], ['fsr'], ['xess'], ['SDL3.dll'], ['sdl3-license.txt'],
@@ -39,10 +36,25 @@ const PROJ = {
       // DLSS 5 (Neural Rendering): RTX 50 nimmt dlss\nvngx_dlssnr.dll (liegt in dlss, oben), RTX 20/30/40 diesen Ordner.
       ['dlss-nr-compat']],
     tagOk: () => true,
-    asset: (a) => a.name === 'vodka-win64.zip',
+    asset: (a) => a.name === 'tequila-win64.zip',
   },
 };
-const pr = () => PROJ.vodka;
+// Im Ordner <Ordner>\current läuft Tequila (recompdev/tequila, Fork von VODKA mit demselben Aufruf – run <Spiel>
+// --execute, dieselben LARP_*-Variablen, dieselbe settings.ini). vodka.exe wird nur noch erkannt, um von einer alten
+// VODKA-Installation auf Tequila zu wechseln; danach entfernt removeVodka() alles von VODKA (außer Spielständen).
+const BUILDS = {
+  tequila: { build: 'tequila', name: 'Tequila', exe: 'tequila.exe', sources: PROJ.vodka.sources, asset: PROJ.vodka.asset },
+  vodka: { build: 'vodka', name: 'VODKA', exe: 'vodka.exe', sources: [], asset: () => false },
+};
+const EXES = Object.values(BUILDS).map((b) => b.exe);
+const buildId = () => 'tequila';
+const pr = () => ({ ...PROJ.vodka, ...BUILDS[buildId()] });
+// Das Programm, das in einem Ordner liegt: zuerst das des gewählten Builds, sonst das andere (noch nicht gewechselt).
+function exeIn(d) {
+  for (const e of [pr().exe, ...EXES]) if (fs.existsSync(path.join(d, e))) return path.join(d, e);
+  return '';
+}
+const buildOf = (d) => { const e = path.basename(exeIn(d)).toLowerCase(); return Object.values(BUILDS).find((b) => b.exe === e) || null; };
 const cur = (dir) => path.join(dir, 'current');
 const prevDir = (dir) => path.join(dir, 'previous');
 const settingsFile = (p, dir) => path.join(dir, pr(p).settings);
@@ -74,7 +86,10 @@ const MSG = {
   offline:   ['Keine Verbindung zu {h}', 'No connection to {h}'],
   viaMirror: ['{a} nicht erreichbar – Liste von {h}', '{a} not reachable – list from {h}'],
   viaCustom: ['Eigene Quelle: {h} · {r}', 'Own source: {h} · {r}'],
-  nvV:       ['NVIDIA: Shader-Profil im Treiber für vodka.exe (vodka.exe nvprofile – Windows fragt eventuell nach Admin-Rechten) …', 'NVIDIA: driver shader profile for vodka.exe (vodka.exe nvprofile – Windows may ask for admin rights) …'],
+  vodkaGone: ['entfernt: {f}', 'removed: {f}'],
+  vodkaAll: ['VODKA ist restlos entfernt ({n} Einträge). Spielstände und Mod-Einstellungen sind unberührt.', 'VODKA is removed completely ({n} entries). Saves and mod settings are untouched.'],
+  vodkaSome: ['{n} VODKA-Einträge entfernt, {b} ließen sich nicht löschen (siehe Protokoll).', '{n} VODKA entries removed, {b} could not be deleted (see log).'],
+  nvV:       ['NVIDIA: Shader-Profil im Treiber für tequila.exe (tequila.exe nvprofile – Windows fragt eventuell nach Admin-Rechten) …', 'NVIDIA: driver shader profile for tequila.exe (tequila.exe nvprofile – Windows may ask for admin rights) …'],
   nvFail:    ['Treiber-Einstellung nicht gesetzt (abgelehnt?) – später erneut über „Prüfen & reparieren“.', 'Driver setting not set (declined?) – retry later via “Check & repair”.'],
   local:     ['{p} aus eigener Datei installieren: {f}', 'Installing {p} from your own file: {f}'],
   dl:        ['{p} {tag} herunterladen ({mb} MB, {host}) …', 'Downloading {p} {tag} ({mb} MB, {host}) …'],
@@ -92,7 +107,7 @@ const MSG = {
   rt:        ['Laufzeitdateien laden und prüfen (D3D12 Agility SDK, DLSS, DLSS-RR, Streamline, FSR, SDL3) …', 'Downloading and checking runtimes (D3D12 Agility SDK, DLSS, DLSS-RR, Streamline, FSR, SDL3) …'],
   rtOk:      ['Laufzeitdateien vorhanden und geprüft.', 'Runtimes present and verified.'],
   rtFail:    ['Laufzeitdateien nicht vollständig – siehe Protokoll (später erneut über „Prüfen & reparieren“).', 'Runtimes incomplete – see the log (retry later via “Check & repair”).'],
-  noRt:      ['VODKAs Laufzeitdateien fehlen (D3D12 Agility SDK) – unter „VODKA installieren“ auf „Prüfen & reparieren“.', 'VODKA’s runtimes are missing (D3D12 Agility SDK) – use “Check & repair” under “Install VODKA”.'],
+  noRt:      ['Tequilas Laufzeitdateien fehlen (D3D12 Agility SDK) – unter „Tequila installieren“ auf „Prüfen & reparieren“.', 'Tequila’s runtimes are missing (D3D12 Agility SDK) – use “Check & repair” under “Install Tequila”.'],
   gameUse:   ['Spielordner: {d}', 'Game folder: {d}'],
   modNoRel:  ['Kein Release von {m} mit Paket gefunden.', 'No {m} release with a package found.'],
   modDl:     ['{m} {tag} herunterladen ({mb} MB, GitHub) …', 'Downloading {m} {tag} ({mb} MB, GitHub) …'],
@@ -104,7 +119,7 @@ const MSG = {
   modOn:     ['{m} ist an – wirkt beim nächsten Spielstart.', '{m} is on – takes effect at the next game start.'],
   modOff:    ['{m} ist aus – wirkt beim nächsten Spielstart.', '{m} is off – takes effect at the next game start.'],
   modRemoving: ['{m} wird entfernt …', 'Removing {m} …'],
-  padFixed:  ['Steuerung: Springen wieder auf Leertaste, Rennen auf Shift (AutoPadLayout = 1, wie vor VODKA 0.7.2).', 'Controls: jump back on Space, sprint on Shift (AutoPadLayout = 1, as before VODKA 0.7.2).'],
+  padFixed:  ['Steuerung: Springen wieder auf Leertaste, Rennen auf Shift (AutoPadLayout = 1, wie vor Tequila 0.7.2).', 'Controls: jump back on Space, sprint on Shift (AutoPadLayout = 1, as before Tequila 0.7.2).'],
   modAuto:   ['{m} braucht {d} – wird zuerst installiert.', '{m} needs {d} – installing it first.'],
   modExclOff: ['{o} ausgeschaltet – {m} und {o} vertragen sich nicht (beide auf F5 und an der Anzieh-Routine des Spiels).', '{o} switched off – {m} and {o} don’t work together (both use F5 and the game’s dressing routine).'],
   modReplacedBy: ['{o} entfernt – verträgt sich nicht mit {m}.', '{o} removed – it doesn’t work together with {m}.'],
@@ -116,16 +131,16 @@ const MSG = {
   saveRestored: ['Spielstand-Sicherung vom {t} zurückgeholt. Der Stand davor liegt als eigene Sicherung bereit.', 'Save backup from {t} restored. The state before it is kept as a backup of its own.'],
   saveNone:  ['Keine Spielstände gefunden.', 'No saves found.'],
   modDataBack: ['{m}: {n} eigene Einstellungs-Dateien aus der Sicherung zurückgeholt.', '{m}: {n} of your settings files restored from the backup.'],
-  nrDl:      ['DLSS 5: Archiv laden ({mb} MB, GitHub, dieselbe Quelle wie VODKAs eigener Launcher) …', 'DLSS 5: downloading the archive ({mb} MB, GitHub, the same source as VODKA’s own launcher) …'],
+  nrDl:      ['DLSS 5: Archiv laden ({mb} MB, GitHub, dieselbe Quelle wie Tequilas eigener Launcher) …', 'DLSS 5: downloading the archive ({mb} MB, GitHub, the same source as Tequila’s own launcher) …'],
   nrDone:    ['DLSS 5 (Neural Rendering) ist bereit – beim nächsten Spielstart aktiv, wenn es eingeschaltet ist.', 'DLSS 5 (Neural Rendering) is ready – active from the next game start when it is switched on.'],
   nrMissing: ['DLSS 5 ist eingeschaltet, aber die Datei nvngx_dlssnr.dll fehlt – Einstellungen → DLSS 5 → „Dateien laden“. Ohne sie bleibt es aus.', 'DLSS 5 is switched on but nvngx_dlssnr.dll is missing – Settings → DLSS 5 → “Download files”. Without it, it stays off.'],
-  bindPinned: ['Steuerung: VODKAs eigener Launcher nutzt jetzt dieselbe Tastenbelegung wie dieser ({f}).', 'Controls: VODKA’s own launcher now uses the same key bindings as this one ({f}).'],
+  bindPinned: ['Steuerung: Tequilas eigener Launcher nutzt jetzt dieselbe Tastenbelegung wie dieser ({f}).', 'Controls: Tequila’s own launcher now uses the same key bindings as this one ({f}).'],
   modDel:    ['gelöscht: {f}', 'deleted: {f}'],
   modKept:   ['{f} bleibt – {a} braucht die Datei noch.', '{f} stays – {a} still needs it.'],
   modRestored: ['vorherige Datei zurückgeholt: {f}', 'previous file restored: {f}'],
   modRemoved: ['{m} ist komplett entfernt ({n} Einträge gelöscht).', '{m} is completely removed ({n} items deleted).'],
-  modRemoveLeft: ['{m} ließ sich nicht ganz entfernen – Datei wohl noch in Benutzung. Spiel und VODKA-Launcher schließen und nochmal versuchen.', '{m} could not be removed completely – a file is probably still in use. Close the game and VODKA’s launcher and try again.'],
-  modRemoveErr: ['{m} ließ sich nicht entfernen ({e}). Spiel und VODKA-Launcher schließen und nochmal versuchen.', '{m} could not be removed ({e}). Close the game and VODKA’s launcher and try again.'],
+  modRemoveLeft: ['{m} ließ sich nicht ganz entfernen – Datei wohl noch in Benutzung. Spiel und Tequila-Launcher schließen und nochmal versuchen.', '{m} could not be removed completely – a file is probably still in use. Close the game and Tequila’s launcher and try again.'],
+  modRemoveErr: ['{m} ließ sich nicht entfernen ({e}). Spiel und Tequila-Launcher schließen und nochmal versuchen.', '{m} could not be removed ({e}). Close the game and Tequila’s launcher and try again.'],
   sharedKeep:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – seine Spielstände gelten; die bisherigen dieses Launchers sind gesichert in {bak}.', 'Saves: shared with VODKA’s own launcher ({d}) – its saves are used; this launcher’s previous ones are backed up in {bak}.'],
   sharedCopy:['Spielstände: gemeinsam mit VODKAs eigenem Launcher ({d}) – die bisherigen dieses Launchers sind jetzt dort (Sicherung: {bak}).', 'Saves: shared with VODKA’s own launcher ({d}) – this launcher’s previous ones are there now (backup: {bak}).'],
   savesAt:   ['Spielstände: {d}', 'Saves: {d}'],
@@ -248,7 +263,7 @@ ipcMain.handle('dlg:pick', async (_e, { kind, current }) => {
 // Läuft das Spiel schon (auch außerhalb des Launchers, auch ein altes LarpCity)? Nie zweimal auf einmal.
 async function gameRunning() {
   const r = await run('tasklist', ['/NH', '/FO', 'CSV']);
-  return /"(larp|vodka)\.exe"/i.test(r.out);
+  return /"(larp|vodka|tequila)\.exe"/i.test(r.out);
 }
 
 // ------------------------------------------------------------ Start-Einstellungen
@@ -296,7 +311,7 @@ const bindingsFile = (dir) => path.join(cur(dir), 'bindings.ini');
 const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
 function pinBindings(dir, ch = 'game:log') {
   const f = path.join(vlBase(), 'launcher-config.json');
-  if (!dir || !fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return false;
+  if (!dir || !exeIn(cur(dir))) return false;
   let raw, c; try { raw = fs.readFileSync(f, 'utf8'); c = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { return false; }
   const want = bindingsFile(dir), had = (c.paths && c.paths.bindings) || '';
   if (had && samePath(had, want)) return false;
@@ -336,7 +351,12 @@ function watchBindings() {
 }
 function dataDirsFor(dir) {
   const vl = vodkaLauncherPaths();
-  return vl ? { ...vl, shared: true } : { data: path.join(dir, 'data'), cache: path.join(dir, 'cache'), shared: false };
+  if (vl) return { ...vl, shared: true };
+  // VODKAs Launcher ist weg (removeVodka): die Spielstände bleiben, wo sie zuletzt waren – .lqid-shared-data merkt sich
+  // den Ort. Der Shader-Cache kommt neu nach <Ordner>\cache.
+  let pinned = ''; try { pinned = fs.readFileSync(path.join(dir, '.lqid-shared-data'), 'utf8').trim(); } catch { /* nie geteilt */ }
+  if (pinned && fs.existsSync(pinned)) return { data: pinned, cache: path.join(dir, 'cache'), shared: false, pinned: true };
+  return { data: path.join(dir, 'data'), cache: path.join(dir, 'cache'), shared: false };
 }
 // Einmal beim Umstieg auf den gemeinsamen Ort: Hat VODKAs Launcher schon Spielstände, gelten SEINE (dort wurde
 // weitergespielt); die eigenen dieses Launchers werden vorher vollständig nach <Launcher-Daten>\save-backups kopiert
@@ -538,7 +558,7 @@ let nrBusy = false;
 ipcMain.handle('nr:install', async (_e, dir) => {
   if (nrBusy || updating) return { ok: false, msg: M('stillRun') };
   if (game || (await gameRunning())) return { ok: false, msg: M('stillRun') };
-  if (!fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
+  if (!exeIn(cur(dir))) return { ok: false, msg: M('notInst', { p: pr().name }) };
   nrBusy = true;
   const ch = 'nr:log', tmp = path.join(dir, 'nr.tmp'), zip = path.join(tmp, 'nr.zip');
   try {
@@ -603,8 +623,8 @@ const VODKA_ENV = ['LARP_LOG', 'LARP_GAME_DIR', 'LARP_CACHE_DIR', 'LARP_SHADER_R
   'LARP_XESS_PATH', 'LARP_STREAMLINE_DIR', 'LARP_MNK_BINDINGS', 'LARP_MFG_UNLOCKER', 'LARP_RT', 'LARP_SUBRENDER_WORKERS', 'LARP_LAZY_PIPELINES',
   'LARP_PERF_OVERLAY', 'LARP_ULTRAWIDE', 'LARP_RESOLUTION', 'LARP_HIDE_PIPELINE_BANNER'];
 function vodkaCommand(cfg) {
-  const dir = projDir(cfg, 'vodka'), c = cur(dir), exe = path.join(c, 'vodka.exe');
-  if (!fs.existsSync(exe)) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
+  const dir = projDir(cfg, 'vodka'), c = cur(dir), exe = exeIn(c);
+  if (!exe) return { ok: false, msg: M('notInst', { p: pr().name }) };
   const gd = gameDir(cfg);
   if (!gd) return { ok: false, msg: M('noGame') };
   if (!fs.existsSync(path.join(c, 'D3D12', 'D3D12Core.dll'))) return { ok: false, msg: M('noRt') };
@@ -712,7 +732,7 @@ const wantPre = () => readCfg().pkgPre === 'on';
 function pickReleases(list, src, p = 'vodka') {
   const P = pr(p), pre = wantPre();
   return list.filter((x) => !x.draft && (pre || !x.prerelease) && !/withdrawn|zurückgezogen/i.test(x.name || '') && P.tagOk(x.tag_name)).map((x) => {
-    // Eigene Quellen (Forks): auch ein anders benanntes Windows-x64-Zip; vodka.exe muss trotzdem drin sein (findPkg).
+    // Eigene Quellen (Forks): auch ein anders benanntes Windows-x64-Zip; das Programm des Builds muss trotzdem drin sein (findPkg).
     const fits = (f) => P.asset(f) || (src.custom && /win(dows)?[-_ .]?(x86[-_]?|x|amd)?64.*\.zip$/i.test(f.name));
     const a = (x.assets || []).find((f) => fits(f) && f.size > 0);
     if (!a) return null;
@@ -741,7 +761,7 @@ function parseSource(raw) {
   return { id, host: url.hostname, web: `${url.origin}/${id}`, api: `${url.origin}/api/v1/repos/${id}`, kind: 'gitea', custom: true };
 }
 const customSources = () => (Array.isArray(readCfg().customSources) ? readCfg().customSources : [])
-  .filter((x) => x && x.on !== false).map((x) => parseSource(x.url)).filter((x) => !x.error);
+  .filter((x) => x && x.on !== false && x.build === buildId()).map((x) => parseSource(x.url)).filter((x) => !x.error);
 const sourcesFor = (p) => [...customSources(), ...pr(p).sources];
 async function releasesFrom(src, p) {
   const url = src.kind === 'github' ? `${src.api}/releases?per_page=60` : `${src.api}/releases?limit=50`;
@@ -768,7 +788,7 @@ ipcMain.handle('src:test', async (_e, raw) => {
   const src = parseSource(raw);
   if (src.error) return { ok: false, error: src.error };
   try {
-    const list = await releasesFrom(src, 'vodka');
+    const list = await releasesFrom(src, buildId());
     return { ok: true, host: src.host, id: src.id, count: list.length, newest: list[0] ? list[0].tag : '' };
   } catch (e) { return { ok: false, host: src.host, id: src.id, error: 'net', msg: String(e.message || e) }; }
 });
@@ -844,17 +864,19 @@ async function install(p, dir, ch, local) {
     fs.renameSync(c, pv);
   }
   fs.renameSync(pkg, c);
-  fs.writeFileSync(path.join(c, 'lqid-version.json'), JSON.stringify({ tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }, null, 2));
+  fs.writeFileSync(path.join(c, 'lqid-version.json'), JSON.stringify({ build: P.build, tag: rel.tag, name: rel.name, date: rel.date, sha256: got, installedAt: new Date().toISOString() }, null, 2));
   fs.rmSync(tmp, { recursive: true, force: true });
   send(ch, `✓ ${M('instDone', { p: P.name, tag: rel.tag })}`);
   return true;
 }
 async function check(p, dir) {
-  const P = pr(p);
-  if (!fs.existsSync(path.join(cur(dir), P.exe))) return { ok: false, msg: M('notInst', { p: P.name }) };
-  const v = version(cur(dir)) || {};
+  const P = pr(p), have = buildOf(cur(dir));
+  if (!have) return { ok: false, msg: M('notInst', { p: P.name }) };
+  // Anderer Build gewählt als installiert: dessen neueste Version ist das „Update“ (der Wechsel).
+  const swap = have.build !== P.build, iv = version(cur(dir)) || {};
+  const v = swap ? {} : iv;
   let list, src;
-  try { ({ list, src } = await releases(P.id)); } catch { return { ok: false, msg: M('offline', { h: sourcesFor(P.id).map((x) => x.host).join(', ') }), hash: v.tag || '–', date: v.date, subject: v.name || '' }; }
+  try { ({ list, src } = await releases(P.id)); } catch { return { ok: false, msg: M('offline', { h: sourcesFor(P.id).map((x) => x.host).join(', ') }), hash: iv.tag || '–', date: iv.date, subject: iv.name || '', build: P.build, installed: have.build, swap }; }
   // Derselbe Name neu hochgeladen (andere SHA-256, z. B. ein reparierter Build) zählt als Update.
   const reup = (x) => x.tag === v.tag && x.sha && v.sha256 && x.sha.toLowerCase() !== v.sha256.toLowerCase();
   // Kennt die Quelle die installierte Version gar nicht (sie kam von woanders oder aus einer Zip mit anderem Namen),
@@ -864,7 +886,8 @@ async function check(p, dir) {
   const newer = !v.tag ? list.slice(0, 1)
     : !known && !src.mirror ? list.slice(0, 1)
       : list.filter((x) => reup(x) || (x.tag !== v.tag && new Date(x.date) > new Date(v.date || 0)));
-  return { ok: true, source: { id: src.id, host: src.host, web: src.web, mirror: !!src.mirror, custom: !!src.custom }, hash: v.tag || v.name || '?', date: v.date, subject: v.name || '',
+  return { ok: true, build: P.build, installed: have.build, swap, source: { id: src.id, host: src.host, web: src.web, mirror: !!src.mirror, custom: !!src.custom },
+    hash: swap ? `${have.name} ${iv.tag || ''}`.trim() : v.tag || v.name || '?', date: iv.date, subject: iv.name || '',
     behind: newer.length, log: newer.map((x) => ({ hash: x.tag, date: x.date, subject: x.name, notes: x.notes || '' })) };
 }
 
@@ -891,6 +914,41 @@ async function vodkaRuntimes(dir, ch) {
   return ok;
 }
 
+// ------------------------------------------------------------ VODKA restlos entfernen (nach dem Wechsel auf Tequila)
+// Nur was VODKA gehört: der vorige VODKA-Stand (previous mit vodka.exe), VODKAs Shader-Caches und alles von VODKAs
+// eigenem Launcher (Einstellungen, Fenster, Protokolle, WebView, sein Ordner in %LOCALAPPDATA%). NIE angefasst:
+// Spielstände und settings.ini (%APPDATA%\app.skuza.vodka\data – Tequila spielt dort weiter), <Ordner>\data,
+// Mod-Einstellungen (mod-settings), ausgeschaltete Mods (mods-off) und alles in current.
+function vodkaLeftovers(dir) {
+  if (!dir || buildOf(cur(dir))?.build !== 'tequila') return [];
+  const roam = vlBase(), local = path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'app.skuza.vodka');
+  const data = dataDirsFor(dir).data;
+  const out = [];
+  if (buildOf(prevDir(dir))?.build === 'vodka') out.push(prevDir(dir));
+  for (const f of ['cache', 'logs', 'webview', 'launcher-config.json', 'launcher-config.json.lqid-bak', 'launcher-window.json']) out.push(path.join(roam, f));
+  out.push(local);
+  // Der alte Shader-Cache in <Ordner>\cache stammt von VODKA, solange Tequila noch nicht dort gespielt hat.
+  if (!fs.existsSync(path.join(dir, '.lqid-tequila-cache'))) out.push(path.join(dir, 'cache'));
+  // Sicherheitsnetz: nichts, was Spielstände enthält oder enthalten könnte.
+  const inside = (a, b) => { const r = path.relative(path.resolve(b), path.resolve(a)); return r === '' || (!r.startsWith('..') && !path.isAbsolute(r)); };
+  return out.filter((x) => fs.existsSync(x) && !inside(data, x) && !inside(x, data) && !inside(path.join(dir, 'data'), x)
+    && !inside(path.join(dir, 'mod-settings'), x) && !inside(cur(dir), x) && !samePath(x, roam));
+}
+ipcMain.handle('vodka:leftovers', (_e, dir) => vodkaLeftovers(dir));
+ipcMain.handle('vodka:remove', async (_e, dir) => {
+  if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
+  const list = vodkaLeftovers(dir);
+  // Bevor VODKAs Launcher-Einstellungen gehen: den Spielstand-Ort festhalten, damit Tequila genau dort weiterspielt.
+  try { const d = dataDirsFor(dir); fs.writeFileSync(path.join(dir, '.lqid-shared-data'), d.data); } catch { /* bleibt */ }
+  let n = 0, bad = 0;
+  for (const x of list) {
+    try { fs.rmSync(x, { recursive: true, force: true, maxRetries: 3 }); n++; send('upd:log', `✓ ${M('vodkaGone', { f: x })}`); }
+    catch (e) { bad++; send('upd:log', `! ${x}: ${e.message}`); }
+  }
+  try { fs.mkdirSync(path.join(dir, 'cache'), { recursive: true }); fs.writeFileSync(path.join(dir, '.lqid-tequila-cache'), new Date().toISOString()); } catch { /* egal */ }
+  return { ok: bad === 0, msg: bad ? M('vodkaSome', { n, b: bad }) : M('vodkaAll', { n }) };
+});
+
 ipcMain.handle('upd:check', (_e, p, dir) => check(p, dir));
 ipcMain.handle('upd:run', async (_e, p, dir) => {
   if (game || (await gameRunning())) return { ok: false, msg: M('stillRun') };
@@ -906,13 +964,14 @@ ipcMain.handle('upd:run', async (_e, p, dir) => {
 });
 ipcMain.handle('upd:history', (_e, p, dir) => {
   const v = version(prevDir(dir));
-  return v && fs.existsSync(path.join(prevDir(dir), pr(p).exe)) ? [{ hash: v.tag || '?', date: v.date, subject: v.name || '' }] : [];
+  const b = buildOf(prevDir(dir));
+  return v && b ? [{ hash: b.build === pr(p).build ? v.tag || '?' : `${b.name} ${v.tag || ''}`.trim(), date: v.date, subject: v.name || '' }] : [];
 });
 ipcMain.handle('upd:rollback', async (_e, p, dir) => {
   if (game || (await gameRunning())) return { ok: false, msg: M('stillRun') };
   const P = pr(p);
   const c = cur(dir), pv = prevDir(dir), swap = path.join(dir, 'swap.tmp');
-  if (!fs.existsSync(path.join(pv, P.exe))) return { ok: false, msg: M('noPrev', { p: P.name }) };
+  if (!exeIn(pv)) return { ok: false, msg: M('noPrev', { p: P.name }) };
   try {
     syncAllModData(dir);
     moveKeep(P.id, c, pv, 'upd:log');
@@ -959,7 +1018,7 @@ function savesAuto(cfg, ch) {
 // ------------------------------------------------------------ Einrichten
 const configured = (p, dir) => path.join(dir, `.lqid-${pr(p).id}-configured`);
 ipcMain.handle('inst:check', (_e, p, dir, cfg = {}) => {
-  const P = pr(p), has = fs.existsSync(path.join(cur(dir), P.exe));
+  const P = pr(p), has = !!exeIn(cur(dir));
   return { pkg: has, rt: has && rtReady(cur(dir)), setup: has && fs.existsSync(configured(p, dir)) && !!gameDir(cfg) };
 });
 const isNvidia = async () => /nvidia/i.test((await run('powershell.exe', ['-NoProfile', '-Command', '(Get-CimInstance Win32_VideoController).Name -join ";"'])).out);
@@ -972,7 +1031,7 @@ async function setupVodka(dir, cfg) {
   send('inst:log', `✓ ${M('gameUse', { d: gd })}`);
   if (await isNvidia()) {
     send('inst:log', `▸ ${M('nvV')}`);
-    const c = cur(dir), exe = path.join(c, 'vodka.exe');
+    const c = cur(dir), exe = exeIn(c) || path.join(c, pr().exe);
     let r = await run(exe, ['nvprofile'], { cwd: c });
     if (r.code === 2) r = await run('powershell.exe', ['-NoProfile', '-Command', `try { $p = Start-Process -FilePath ${psq(exe)} -WorkingDirectory ${psq(c)} -ArgumentList 'nvprofile' -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { exit 1 }`]);
     send('inst:log', r.code === 0 ? '✓ nvprofile' : `! ${M('nvFail')}`);
@@ -987,7 +1046,7 @@ ipcMain.handle('inst:run', async (_e, p, dir, cfg = {}) => {
   cfg = { ...readCfg(), ...cfg, [P.dirKey]: dir };
   updating = true;
   try {
-    if (!fs.existsSync(path.join(cur(dir), P.exe))) {
+    if (!exeIn(cur(dir))) {
       send('inst:step', { id: 'pkg', state: 'run' });
       const ok = await install(P.id, dir, 'inst:log').catch((e) => { send('inst:log', String(e)); return false; });
       send('inst:step', { id: 'pkg', state: ok ? 'ok' : 'err' });
@@ -1255,7 +1314,7 @@ ipcMain.handle('mods:install', async (_e, dir, id) => {
   if (!m) return { ok: false };
   if (m.retired) return { ok: false, msg: M('modRetired', { m: m.name }) };
   if (game || updating || (await gameRunning())) return { ok: false, msg: M('stillRun') };
-  if (!fs.existsSync(path.join(cur(dir), 'vodka.exe'))) return { ok: false, msg: M('notInst', { p: 'VODKA' }) };
+  if (!exeIn(cur(dir))) return { ok: false, msg: M('notInst', { p: pr().name }) };
   updating = true;
   const ch = 'mods:log';
   try {
@@ -1420,4 +1479,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { parseSource, sourcesFor, releases, NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { vodkaLeftovers, BUILDS, exeIn, buildOf, check, parseSource, sourcesFor, releases, NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };

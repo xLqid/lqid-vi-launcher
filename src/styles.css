@@ -451,3 +451,5 @@ body.running .play svg { fill: none; stroke: #fff; }
 .csrc-res { margin-top: 8px; font-size: 12px; min-height: 16px; }
 .csrc-res.ok { color: var(--ok, #6ee7a8); }
 .csrc-res.bad { color: var(--bad, #ff7a8a); }
+
+.vdk-list { margin: 0 0 12px; padding-left: 18px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); line-height: 1.7; word-break: break-all; }
