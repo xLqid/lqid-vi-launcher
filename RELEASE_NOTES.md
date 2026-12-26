@@ -1,3 +1,11 @@
+## LQID VI Launcher 1.25.1
+
+- **Same controls in Tequila's own launcher.** Tequila's launcher (`app.tequila.launcher`) now points its controls (`paths.bindings`) at this launcher's `bindings.ini` next to `tequila.exe`, so both launchers use one key layout. Checked at start, before every game start and whenever Tequila's launcher saves its settings.
+
+### Deutsch
+
+**Dieselbe Steuerung in Tequilas eigenem Launcher.** Tequilas Launcher (`app.tequila.launcher`) zeigt mit seiner Steuerung (`paths.bindings`) jetzt auf die `bindings.ini` dieses Launchers neben `tequila.exe` – beide Launcher nutzen eine Tastenbelegung. Geprüft beim Start, vor jedem Spielstart und sobald Tequilas Launcher seine Einstellungen speichert.
+
 ## LQID VI Launcher 1.25.0
 
 - **Tequila instead of VODKA.** The launcher now runs [Tequila](https://github.com/recompdev/tequila), a fork of VODKA for NVIDIA RTX with the same start command, the same `LARP_*` settings and the same `settings.ini`. An existing VODKA install is offered Tequila as an update (`tequila-win64.zip`, SHA-256 checked) into the same folder: saves, settings (F10), runtime files, DLSS 5, mods and mod settings stay.

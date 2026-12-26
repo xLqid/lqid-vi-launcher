@@ -306,20 +306,27 @@ function vodkaLauncherPaths() {
 // bei VODKA-Updates mit, siehe KEEP). VODKAs eigener Launcher kann unter Einstellungen → Steuerung einen anderen Ort
 // wählen (paths.bindings) und legt dort eine frische Standard-Belegung an – dann wäre die Steuerung je nach Launcher
 // anders. Darum zeigt sein Eintrag immer auf diese Datei: geprüft beim Start dieses Launchers, vor jedem Spielstart und
-// sobald VODKAs Launcher seine Einstellungen speichert. Gibt es die eigene Datei noch nicht, wird seine übernommen.
+// sobald Tequilas oder VODKAs Launcher seine Einstellungen speichert. Gibt es die eigene Datei noch nicht, wird seine übernommen.
 const bindingsFile = (dir) => path.join(cur(dir), 'bindings.ini');
 const samePath = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
-function pinBindings(dir, ch = 'game:log') {
-  const f = path.join(vlBase(), 'launcher-config.json');
-  if (!dir || !exeIn(cur(dir))) return false;
+// Die Einstellungen der Launcher, die das Projekt selbst mitbringt: Tequilas (app.tequila.launcher) und – solange noch
+// vorhanden – VODKAs. Beide haben paths.bindings; leer heißt bei Tequila „bindings.ini im Spielordner“.
+const ownLaunchers = () => [path.join(path.dirname(vlBase()), 'app.tequila.launcher', 'launcher-config.json'), path.join(vlBase(), 'launcher-config.json')];
+function pinOne(f, dir, ch) {
   let raw, c; try { raw = fs.readFileSync(f, 'utf8'); c = JSON.parse(raw.replace(/^\uFEFF/, '')); } catch { return false; }
   const want = bindingsFile(dir), had = (c.paths && c.paths.bindings) || '';
   if (had && samePath(had, want)) return false;
-  if (!fs.existsSync(want) && had && fs.existsSync(had)) { try { fs.copyFileSync(had, want); } catch { /* VODKA legt sonst eine an */ } }
+  if (!fs.existsSync(want) && had && fs.existsSync(had)) { try { fs.copyFileSync(had, want); } catch { /* der Launcher legt sonst eine an */ } }
   c.paths = { ...(c.paths || {}), bindings: want };
   try { fs.writeFileSync(f, (raw.startsWith('\uFEFF') ? '\uFEFF' : '') + JSON.stringify(c, null, 2)); } catch { return false; }
   send(ch, `▸ ${M('bindPinned', { f: want })}`);
   return true;
+}
+function pinBindings(dir, ch = 'game:log') {
+  if (!dir || !exeIn(cur(dir))) return false;
+  let any = false;
+  for (const f of ownLaunchers()) if (pinOne(f, dir, ch)) any = true;
+  return any;
 }
 // VODKA 0.7.2 liest ältere Belegungen ohne „AutoPadLayout“ wörtlich (AutoPadLayout = 0, sein Launcher schreibt das
 // beim Speichern sogar hinein). Dann landet Springen auf Shift statt Leertaste. Einmalig das alte Verhalten
@@ -343,11 +350,12 @@ function watchBindings() {
   try { padLayoutOnce(dir); } catch { /* egal */ }
   syncAllModData(dir);
   setInterval(() => { if (!updating) syncAllModData(projDir(readCfg(), 'vodka')); }, 5 * 60 * 1000);
-  const f = path.join(vlBase(), 'launcher-config.json');
-  if (bindWatch === f) return;
-  if (bindWatch) fs.unwatchFile(bindWatch);
-  bindWatch = f;
-  fs.watchFile(f, { interval: 3000 }, () => { try { pinBindings(projDir(readCfg(), 'vodka')); } catch { /* egal */ } });
+  const files = ownLaunchers(), key = files.join('|');
+  if (bindWatch === key) return;
+  if (bindWatch) bindWatch.split('|').forEach((f) => fs.unwatchFile(f));
+  bindWatch = key;
+  // Speichert Tequilas (oder VODKAs) Launcher seine Einstellungen, zeigt seine Steuerung gleich wieder auf diese Datei.
+  for (const f of files) fs.watchFile(f, { interval: 3000 }, () => { try { pinBindings(projDir(readCfg(), 'vodka')); } catch { /* egal */ } });
 }
 function dataDirsFor(dir) {
   const vl = vodkaLauncherPaths();
@@ -1479,4 +1487,4 @@ ipcMain.handle('mods:remove', async (_e, dir, id) => {
 });
 ipcMain.on('mods:open', (_e, dir) => { fs.mkdirSync(modsDir(dir), { recursive: true }); shell.openPath(modsDir(dir)); });
 
-module.exports = { vodkaLeftovers, BUILDS, exeIn, buildOf, check, parseSource, sourcesFor, releases, NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
+module.exports = { ownLaunchers, vodkaLeftovers, BUILDS, exeIn, buildOf, check, parseSource, sourcesFor, releases, NR, gpuInfo, backupSaves, saveBackups, syncModData, padLayoutOnce, pinBindings, removeMod, dataDirsFor, sharedSaves, MODS, pickReleases, check, install, PROJ, vodkaCommand, readVodkaIni, writeVodkaIni, gameDir };
